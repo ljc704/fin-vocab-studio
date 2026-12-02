@@ -1,0 +1,2059 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinVocab Studio — 財經與多益每日單字系統</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: '#0F2942',
+            paper: '#F8F7F4',
+            card: '#FFFFFF',
+            muted: '#52606D',
+            line: '#E2E8F0',
+            accent: '#1D4ED8',
+            emeraldDeep: '#0F766E',
+            amberDeep: '#B45309',
+            roseDeep: '#BE123C'
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Noto Sans TC"', '"Microsoft JhengHei"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8F7F4;
+      color: #0F2942;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .perspective-1000 {
+      perspective: 1200px;
+    }
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      min-height: 360px;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .flip-card-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .flip-card-back {
+      transform: rotateY(180deg);
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.1rem 0.4rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #475569;
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      border-radius: 0.25rem;
+    }
+    .match-tile {
+      transition: all 0.16s ease;
+    }
+    .match-tile.selected {
+      border-color: #0F2942;
+      background-color: #EFF6FF;
+      box-shadow: 0 0 0 2px rgba(15, 41, 66, 0.15);
+    }
+    .match-tile.matched {
+      border-color: #0F766E;
+      background-color: #F0FDFA;
+      color: #0F766E;
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    .match-tile.wrong {
+      border-color: #BE123C;
+      background-color: #FFF1F2;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-line">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-ink text-white flex items-center justify-center shrink-0 font-bold text-sm tracking-tight">
+          FV
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-ink truncate">FinVocab Studio</h1>
+          <p class="text-xs text-muted hidden sm:block">財經新聞與多益 900 單字間隔重複系統</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-sync-sheet" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-slate-50 text-ink text-xs font-medium hover:bg-slate-100 transition" title="從 Google 試算表同步最新單字">
+          <svg id="sync-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span id="sync-status-text">雲端同步</span>
+        </button>
+        <button id="btn-open-import" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink text-white text-xs sm:text-sm font-medium hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>新增 / 匯入單字</span>
+        </button>
+        <button id="btn-open-deploy" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-white text-ink text-xs sm:text-sm font-medium hover:bg-slate-50 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/></svg>
+          <span class="hidden sm:inline">備份與部署</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-5xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-slate-100" aria-label="學習模式">
+      <button data-tab="flashcards" class="nav-tab px-3.5 py-2.5 text-sm font-semibold border-b-2 border-ink text-ink whitespace-nowrap transition">
+        單字卡複習
+      </button>
+      <button data-tab="cloze" class="nav-tab px-3.5 py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        多益克漏字測驗
+      </button>
+      <button data-tab="match" class="nav-tab px-3.5 py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        同義詞配對
+      </button>
+      <button data-tab="dictation" class="nav-tab px-3.5 py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        聽力拼寫
+      </button>
+      <button data-tab="bank" class="nav-tab px-3.5 py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        單字庫總覽
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Top Stats & Filters Strip -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-card border border-line rounded-xl p-3.5">
+        <div class="text-xs font-medium text-muted">總單字數</div>
+        <div id="stat-total" class="text-2xl font-bold text-ink tabular-nums mt-1">0</div>
+      </div>
+      <div class="bg-card border border-line rounded-xl p-3.5">
+        <div class="text-xs font-medium text-muted">今日待複習</div>
+        <div id="stat-due" class="text-2xl font-bold text-amberDeep tabular-nums mt-1">0</div>
+      </div>
+      <div class="bg-card border border-line rounded-xl p-3.5">
+        <div class="text-xs font-medium text-muted">已精通</div>
+        <div id="stat-mastered" class="text-2xl font-bold text-emeraldDeep tabular-nums mt-1">0</div>
+      </div>
+      <div class="bg-card border border-line rounded-xl p-3.5">
+        <div class="text-xs font-medium text-muted">測驗正確率</div>
+        <div id="stat-accuracy" class="text-2xl font-bold text-ink tabular-nums mt-1">--</div>
+      </div>
+    </section>
+
+    <!-- Global Study Scope Filter -->
+    <section class="bg-card border border-line rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label class="text-xs font-semibold text-muted uppercase tracking-wider">學習範圍</label>
+        <select id="filter-date" class="text-sm border border-line rounded-lg px-2.5 py-1.5 bg-white text-ink focus:outline-none focus:ring-2 focus:ring-ink/20">
+          <option value="all">全部日期</option>
+        </select>
+        <select id="filter-category" class="text-sm border border-line rounded-lg px-2.5 py-1.5 bg-white text-ink focus:outline-none focus:ring-2 focus:ring-ink/20">
+          <option value="all">全部分類</option>
+        </select>
+        <select id="filter-status" class="text-sm border border-line rounded-lg px-2.5 py-1.5 bg-white text-ink focus:outline-none focus:ring-2 focus:ring-ink/20">
+          <option value="all">全部熟練度</option>
+          <option value="due">待複習 / 不熟</option>
+          <option value="learning">學習中</option>
+          <option value="mastered">已精通</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-muted">
+        <span>發音速度：</span>
+        <button id="btn-speech-rate" type="button" class="px-2 py-1 rounded border border-line bg-slate-50 text-ink font-medium hover:bg-slate-100 transition">1.0x</button>
+        <button id="btn-speech-accent" type="button" class="px-2 py-1 rounded border border-line bg-slate-50 text-ink font-medium hover:bg-slate-100 transition">美式 US</button>
+      </div>
+    </section>
+
+    <!-- VIEW 1: FLASHCARDS -->
+    <section id="view-flashcards" class="tab-view space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-sm text-muted">
+          目前進度：<span id="fc-progress-text" class="font-semibold text-ink tabular-nums">0 / 0</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-fc-shuffle" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-medium text-ink hover:bg-slate-50 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            隨機洗牌
+          </button>
+          <button id="btn-fc-prev" type="button" class="px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-medium text-ink hover:bg-slate-50 transition">上一張</button>
+          <button id="btn-fc-next" type="button" class="px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-medium text-ink hover:bg-slate-50 transition">下一張</button>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+        <div id="fc-progress-bar" class="h-full bg-ink transition-all duration-300" style="width: 0%;"></div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="fc-empty" class="hidden bg-card border border-line rounded-2xl p-10 text-center space-y-3">
+        <p class="text-base font-semibold text-ink">此篩選條件下目前沒有待複習的單字</p>
+        <p class="text-sm text-muted">可切換上方篩選條件為「全部熟練度」，或匯入新的每日單字。</p>
+      </div>
+
+      <!-- Flashcard Container -->
+      <div id="fc-stage" class="space-y-4">
+        <div class="perspective-1000">
+          <div id="fc-card-inner" class="flip-card-inner cursor-pointer" role="button" tabindex="0" aria-label="點擊翻面查看解釋">
+            <!-- Front -->
+            <div class="flip-card-face bg-card border border-line rounded-2xl shadow-sm p-6 sm:p-8">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="fc-category" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-ink"></span>
+                  <span id="fc-date" class="text-xs text-muted tabular-nums"></span>
+                </div>
+                <span id="fc-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+              </div>
+
+              <div class="my-auto py-8 text-center space-y-3">
+                <div class="inline-flex items-center gap-2">
+                  <h2 id="fc-term" class="text-3xl sm:text-4xl font-bold tracking-tight text-ink"></h2>
+                  <button id="btn-fc-audio" type="button" class="p-2 rounded-full border border-line text-ink hover:bg-slate-100 transition" title="播放發音 (A)">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+                  </button>
+                </div>
+                <div id="fc-pos" class="text-sm font-medium text-muted italic"></div>
+
+                <div class="pt-3">
+                  <button id="btn-fc-hint" type="button" class="text-xs font-medium text-accent hover:underline">顯示例句提示</button>
+                  <p id="fc-hint-text" class="hidden mt-2 text-sm text-slate-600 max-w-xl mx-auto leading-relaxed bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5"></p>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between text-xs text-muted pt-3 border-t border-slate-100">
+                <span>點擊卡片或按 <span class="kbd">Space</span> 翻面</span>
+                <span>快捷鍵：<span class="kbd">A</span> 發音 · <span class="kbd">1-4</span> 記憶評分</span>
+              </div>
+            </div>
+
+            <!-- Back -->
+            <div class="flip-card-face flip-card-back bg-card border-2 border-ink/20 rounded-2xl shadow-sm p-6 sm:p-8">
+              <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                  <span id="fc-back-term" class="text-xl font-bold text-ink"></span>
+                  <span id="fc-back-pos" class="text-xs font-medium text-muted italic"></span>
+                </div>
+                <button id="btn-fc-back-audio" type="button" class="p-1.5 rounded-full border border-line text-ink hover:bg-slate-100 transition" title="播放發音">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+                </button>
+              </div>
+
+              <div class="my-auto py-4 space-y-4">
+                <div>
+                  <div class="text-xs font-semibold text-muted uppercase tracking-wider">財經語境中文</div>
+                  <div id="fc-zh" class="text-xl font-bold text-ink mt-1"></div>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                    <div class="text-xs font-semibold text-muted">多益同義替換</div>
+                    <div id="fc-synonyms" class="text-sm font-medium text-ink mt-1"></div>
+                  </div>
+                  <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                    <div class="text-xs font-semibold text-muted">常見搭配詞</div>
+                    <div id="fc-collocation" class="text-sm font-medium text-ink mt-1"></div>
+                  </div>
+                </div>
+
+                <div class="bg-blue-50/50 border border-blue-100 rounded-lg p-3.5 space-y-1">
+                  <div class="text-xs font-semibold text-ink/70">語境例句</div>
+                  <p id="fc-example" class="text-sm text-ink leading-relaxed"></p>
+                  <p id="fc-example-zh" class="text-xs text-muted leading-relaxed"></p>
+                </div>
+              </div>
+
+              <div class="text-xs text-muted pt-2 border-t border-slate-100 flex items-center justify-between">
+                <span>請依熟悉度點選下方評分（間隔重複排程）</span>
+                <span>點擊卡片可翻回正面</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SRS Rating Controls -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button data-rate="1" class="srs-btn px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-roseDeep transition text-left">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold">不熟</span>
+              <span class="kbd">1</span>
+            </div>
+            <div class="text-xs opacity-80 mt-0.5">本輪重練</div>
+          </button>
+          <button data-rate="2" class="srs-btn px-3 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amberDeep transition text-left">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold">有點印象</span>
+              <span class="kbd">2</span>
+            </div>
+            <div class="text-xs opacity-80 mt-0.5">1 天後複習</div>
+          </button>
+          <button data-rate="3" class="srs-btn px-3 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-ink transition text-left">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold">熟悉</span>
+              <span class="kbd">3</span>
+            </div>
+            <div class="text-xs opacity-80 mt-0.5">3 天後複習</div>
+          </button>
+          <button data-rate="4" class="srs-btn px-3 py-2.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-emeraldDeep transition text-left">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold">已精通</span>
+              <span class="kbd">4</span>
+            </div>
+            <div class="text-xs opacity-80 mt-0.5">7 天後複習</div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: TOEIC CLOZE QUIZ -->
+    <section id="view-cloze" class="tab-view hidden space-y-4">
+      <div class="bg-card border border-line rounded-2xl p-6 sm:p-8 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-lg font-bold text-ink">多益 Part 5 語境克漏字測驗</h2>
+            <p class="text-xs text-muted mt-0.5">從例句上下文選出最適合的財經單字，答錯將自動標記為待複習</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="cloze-score-badge" class="px-3 py-1 rounded-full bg-slate-100 text-xs font-semibold text-ink tabular-nums">題號 1 / 10</span>
+            <button id="btn-cloze-restart" type="button" class="px-3 py-1.5 rounded-lg border border-line text-xs font-medium text-ink hover:bg-slate-50 transition">重新出題</button>
+          </div>
+        </div>
+
+        <div id="cloze-body" class="space-y-5">
+          <div class="space-y-2">
+            <span id="cloze-category" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-muted"></span>
+            <p id="cloze-question" class="text-base sm:text-lg font-medium text-ink leading-relaxed"></p>
+          </div>
+
+          <div id="cloze-options" class="grid sm:grid-cols-2 gap-3"></div>
+
+          <div id="cloze-feedback" class="hidden rounded-xl p-4 border text-sm space-y-1.5"></div>
+
+          <div class="flex justify-end">
+            <button id="btn-cloze-next" type="button" class="hidden px-4 py-2 rounded-lg bg-ink text-white text-sm font-medium hover:bg-slate-800 transition">下一題</button>
+          </div>
+        </div>
+
+        <div id="cloze-summary" class="hidden py-6 text-center space-y-4">
+          <div class="text-xs font-semibold text-muted uppercase tracking-wider">測驗完成</div>
+          <div id="cloze-final-score" class="text-4xl font-bold text-ink tabular-nums"></div>
+          <p id="cloze-final-msg" class="text-sm text-muted max-w-md mx-auto"></p>
+          <button id="btn-cloze-retry" type="button" class="px-5 py-2.5 rounded-lg bg-ink text-white text-sm font-medium hover:bg-slate-800 transition">再測驗一輪</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: MATCHING GAME -->
+    <section id="view-match" class="tab-view hidden space-y-4">
+      <div class="bg-card border border-line rounded-2xl p-6 sm:p-8 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-lg font-bold text-ink">快速配對訓練</h2>
+            <p class="text-xs text-muted mt-0.5">訓練多益閱讀瞬間反應速度：可切換「英中配對」或「多益同義詞替換」</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg border border-line p-0.5 bg-slate-50">
+              <button data-match-mode="zh" class="match-mode-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-ink shadow-sm">英中配對</button>
+              <button data-match-mode="syn" class="match-mode-btn px-2.5 py-1 rounded-md text-xs font-medium text-muted hover:text-ink">多益同義詞</button>
+            </div>
+            <span id="match-timer" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold text-ink tabular-nums">00:00</span>
+            <button id="btn-match-new" type="button" class="px-3 py-1.5 rounded-lg border border-line text-xs font-medium text-ink hover:bg-slate-50 transition">換一組 6 題</button>
+          </div>
+        </div>
+
+        <div id="match-board" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-2.5">
+            <div class="text-xs font-semibold text-muted uppercase tracking-wider">英文單字／片語</div>
+            <div id="match-left" class="space-y-2.5"></div>
+          </div>
+          <div class="space-y-2.5">
+            <div id="match-right-label" class="text-xs font-semibold text-muted uppercase tracking-wider">財經語境中文</div>
+            <div id="match-right" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <div id="match-done" class="hidden rounded-xl bg-teal-50 border border-teal-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-bold text-emeraldDeep">本組全部配對完成</div>
+            <div id="match-done-meta" class="text-xs text-teal-800 mt-0.5"></div>
+          </div>
+          <button id="btn-match-next" type="button" class="px-4 py-2 rounded-lg bg-emeraldDeep text-white text-xs font-semibold hover:bg-teal-800 transition">挑戰下一組</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: DICTATION & SPELLING -->
+    <section id="view-dictation" class="tab-view hidden space-y-4">
+      <div class="bg-card border border-line rounded-2xl p-6 sm:p-8 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-lg font-bold text-ink">聽力與拼寫主動回想</h2>
+            <p class="text-xs text-muted mt-0.5">聽發音並搭配中文與挖空例句，輸入正確英文拼法（支援片語與連字號）</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="dict-counter" class="text-xs font-semibold text-muted tabular-nums">1 / 1</span>
+            <button id="btn-dict-skip" type="button" class="px-3 py-1.5 rounded-lg border border-line text-xs font-medium text-ink hover:bg-slate-50 transition">換一題</button>
+          </div>
+        </div>
+
+        <div id="dict-content" class="space-y-5 max-w-2xl mx-auto">
+          <div class="flex flex-col items-center text-center space-y-3 py-2">
+            <button id="btn-dict-play" type="button" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-slate-800 transition shadow-sm">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+              <span>播放單字發音</span>
+            </button>
+            <div class="space-y-1">
+              <div id="dict-zh" class="text-xl font-bold text-ink"></div>
+              <div id="dict-pos-syn" class="text-xs text-muted"></div>
+            </div>
+            <p id="dict-sentence" class="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 leading-relaxed w-full"></p>
+          </div>
+
+          <form id="dict-form" class="space-y-3">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="dict-input" type="text" autocomplete="off" spellcheck="false" placeholder="輸入聽到的英文單字或片語..." class="flex-1 px-4 py-2.5 rounded-xl border border-line text-base text-ink focus:outline-none focus:ring-2 focus:ring-ink/25" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-slate-800 transition">檢查答案</button>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <button id="btn-dict-hint" type="button" class="text-accent font-medium hover:underline">提示首尾字母</button>
+              <button id="btn-dict-reveal" type="button" class="text-muted hover:text-ink">直接看答案</button>
+            </div>
+          </form>
+
+          <div id="dict-feedback" class="hidden rounded-xl p-4 border text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: WORD BANK TABLE -->
+    <section id="view-bank" class="tab-view hidden space-y-4">
+      <div class="bg-card border border-line rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="relative flex-1 min-w-[220px]">
+            <input id="bank-search" type="text" placeholder="搜尋英文單字、中文解釋或同義詞..." class="w-full pl-9 pr-3 py-2 rounded-lg border border-line text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/20" />
+            <svg class="w-4 h-4 text-muted absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          </div>
+          <div class="text-xs text-muted">
+            共顯示 <span id="bank-count" class="font-semibold text-ink tabular-nums">0</span> 筆單字
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-line text-xs font-semibold text-muted uppercase tracking-wider">
+                <th class="py-2.5 pr-3">單字／片語</th>
+                <th class="py-2.5 px-3">財經語境中文</th>
+                <th class="py-2.5 px-3 hidden md:table-cell">多益同義詞</th>
+                <th class="py-2.5 px-3 hidden sm:table-cell">日期</th>
+                <th class="py-2.5 px-3">熟練度</th>
+                <th class="py-2.5 pl-3 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="bank-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Add / Batch Import Words -->
+  <div id="modal-import" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl border border-line">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-line">
+        <h3 class="text-base font-bold text-ink">新增每日單字</h3>
+        <button data-close-modal="modal-import" type="button" class="text-muted hover:text-ink p-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <div class="inline-flex rounded-lg border border-line p-0.5 bg-slate-50">
+          <button id="tab-import-json" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-ink shadow-sm">批次匯入 JSON（每日最推薦）</button>
+          <button id="tab-import-single" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink">單筆手動新增</button>
+        </div>
+
+        <!-- Batch JSON Panel -->
+        <div id="panel-import-json" class="space-y-3">
+          <p class="text-xs text-muted leading-relaxed">
+            每天把畫螢光筆的單字傳給 Gemini 整理成 JSON 後，直接貼上到下方即可一次加入並自動去重。
+          </p>
+          <textarea id="input-json-batch" rows="8" class="w-full font-mono text-xs border border-line rounded-xl p-3 text-ink focus:outline-none focus:ring-2 focus:ring-ink/20" placeholder='[
+  {
+    "date": "2026-12-03",
+    "term": "yield curve",
+    "pos": "n. phr.",
+    "category": "總體經濟與貨幣政策",
+    "zh": "殖利率曲線",
+    "synonyms": "term structure of interest rates",
+    "collocation": "inverted yield curve",
+    "example": "An inverted yield curve is often viewed as a recession warning.",
+    "exampleZh": "倒掛的殖利率曲線常被視為經濟衰退警訊。"
+  }
+]'></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <button id="btn-copy-json-template" type="button" class="text-xs font-medium text-accent hover:underline">複製範例格式</button>
+            <button id="btn-submit-json-batch" type="button" class="px-4 py-2 rounded-lg bg-ink text-white text-sm font-medium hover:bg-slate-800 transition">匯入單字</button>
+          </div>
+        </div>
+
+        <!-- Single Word Panel -->
+        <form id="panel-import-single" class="hidden space-y-3">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">英文單字／片語 *</label>
+              <input id="add-term" type="text" required class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="e.g. hawkish" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">詞性 *</label>
+              <input id="add-pos" type="text" required class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="adj. / n. / v. phr." />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">財經語境中文 *</label>
+              <input id="add-zh" type="text" required class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="鷹派的（傾向升息抑通膨）" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">分類</label>
+              <input id="add-category" type="text" class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" value="總體經濟與貨幣政策" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">多益同義詞</label>
+              <input id="add-synonyms" type="text" class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="aggressive on inflation" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">日期</label>
+              <input id="add-date" type="date" class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">常見搭配詞</label>
+            <input id="add-collocation" type="text" class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="hawkish tone / hawkish policy" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">英文例句（用於克漏字與聽寫）</label>
+            <input id="add-example" type="text" class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="The central bank adopted a hawkish tone after inflation rose." />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">例句中文翻譯</label>
+            <input id="add-example-zh" type="text" class="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink" placeholder="通膨上升後，央行採取鷹派論調。" />
+          </div>
+          <div class="flex justify-end pt-2">
+            <button type="submit" class="px-4 py-2 rounded-lg bg-ink text-white text-sm font-medium hover:bg-slate-800 transition">加入單字庫</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Backup & GitHub Pages Deploy Guide -->
+  <div id="modal-deploy" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl border border-line">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-line">
+        <h3 class="text-base font-bold text-ink">學習進度備份與 GitHub Pages 部署</h3>
+        <button data-close-modal="modal-deploy" type="button" class="text-muted hover:text-ink p-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-6 text-sm">
+        <div class="space-y-2.5">
+          <h4 class="font-bold text-ink">1. Google 試算表自動同步設定</h4>
+          <p class="text-xs text-muted leading-relaxed">網站每次開啟都會自動從你的 Google 試算表讀取最新單字（保留本機複習進度）。之後每天只要把新單字傳給 Gemini 寫入試算表，重新整理網頁就會自動更新。</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="input-sheet-id" type="text" class="flex-1 font-mono text-xs border border-line rounded-lg px-3 py-2 text-ink" placeholder="輸入 Google 試算表 ID 或網址" />
+            <button id="btn-save-sheet-id" type="button" class="px-3.5 py-2 rounded-lg bg-ink text-white text-xs font-medium hover:bg-slate-800 transition whitespace-nowrap">儲存並同步</button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span id="modal-sync-meta" class="text-muted">尚未同步</span>
+            <a id="link-open-sheet" href="https://docs.google.com/spreadsheets/d/1DnJ-P6uj0i-Stxk_v8hJwD9tFJQyzRzlr_lbaxlMfDs/edit" target="_blank" rel="noopener noreferrer" class="text-accent font-medium hover:underline">開啟 Google 試算表</a>
+          </div>
+        </div>
+
+        <div class="space-y-2.5 pt-4 border-t border-line">
+          <h4 class="font-bold text-ink">2. 本機進度備份與還原（JSON）</h4>
+          <p class="text-xs text-muted leading-relaxed">所有單字與間隔重複進度皆儲存在瀏覽器 localStorage。建議每週下載一次 JSON 備份，換手機或電腦也能完整還原。</p>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-export-backup" type="button" class="px-3.5 py-2 rounded-lg bg-ink text-white text-xs font-medium hover:bg-slate-800 transition">匯出完整 JSON 備份</button>
+            <label class="px-3.5 py-2 rounded-lg border border-line bg-white text-ink text-xs font-medium hover:bg-slate-50 transition cursor-pointer">
+              還原 JSON 備份
+              <input id="input-restore-backup" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-2.5 pt-4 border-t border-line">
+          <h4 class="font-bold text-ink">3. 部署到 GitHub Pages（只需上傳這一次）</h4>
+          <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 leading-relaxed">
+            <li>在 GitHub 建立一個新的公開儲存庫（例如 <code class="px-1 py-0.5 bg-slate-100 rounded">fin-vocab-studio</code>）。</li>
+            <li>將此檔案下載並重新命名為 <code class="px-1 py-0.5 bg-slate-100 rounded">index.html</code>，上傳至該儲存庫的 <code class="px-1 py-0.5 bg-slate-100 rounded">main</code> 分支根目錄。</li>
+            <li>進入儲存庫 <strong>Settings → Pages</strong>，於 Branch 選擇 <code class="px-1 py-0.5 bg-slate-100 rounded">main</code> / <code class="px-1 py-0.5 bg-slate-100 rounded">/(root)</code> 並儲存，約 1 分鐘後即可獲得專屬 HTTPS 網址。</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-ink text-white text-xs sm:text-sm font-medium shadow-lg"></div>
+
+  <script>
+    const INITIAL_WORDS = [
+      // 1. 股市走勢與市場情緒 (10)
+      {
+        id: 'w-20261202-01', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'on a firm footing', pos: 'phr.',
+        zh: '站穩腳步、以穩健態勢',
+        synonyms: 'on a solid foundation / in a stable position',
+        collocation: 'begin December on a firm footing',
+        example: 'The three major U.S. equity indices closed higher on Tuesday to begin December on a firm footing.',
+        exampleZh: '美國三大股指週二收高，以穩健態勢展開 12 月行情。'
+      },
+      {
+        id: 'w-20261202-02', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'steep', pos: 'adj.',
+        zh: '急劇的、大幅的（漲跌幅）',
+        synonyms: 'sharp / dramatic / abrupt',
+        collocation: 'a steep November sell-off',
+        example: 'AI stocks extended their recovery after a steep November sell-off.',
+        exampleZh: '人工智慧概念股在經歷 11 月急劇拋售潮後延續反彈走勢。'
+      },
+      {
+        id: 'w-20261202-03', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'sell-off', pos: 'n.',
+        zh: '拋售潮、大舉賣壓',
+        synonyms: 'market rout / heavy liquidation / sharp decline',
+        collocation: 'trigger a bond market sell-off',
+        example: 'Investors returned to technology shares following last month\'s steep sell-off.',
+        exampleZh: '在上個月的急劇拋售潮後，投資人重新回流科技股。'
+      },
+      {
+        id: 'w-20261202-04', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'consecutive', pos: 'adj.',
+        zh: '連續的',
+        synonyms: 'straight / back-to-back / uninterrupted',
+        collocation: 'third consecutive daily gain',
+        example: 'The S&P 500 rose 0.81 percent for its third consecutive daily gain.',
+        exampleZh: '標普 500 指數上漲 0.81%，連續第三個交易日走揚。'
+      },
+      {
+        id: 'w-20261202-05', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'rebound', pos: 'n.',
+        zh: '反彈、回升',
+        synonyms: 'recovery / bounce back / upswing',
+        collocation: 'despite the rebound',
+        example: 'Despite the rebound, recent volatility has weighed on investor confidence.',
+        exampleZh: '儘管出現反彈，近期的波動仍對投資人信心造成壓力。'
+      },
+      {
+        id: 'w-20261202-06', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'volatility', pos: 'n.',
+        zh: '波動度、市場震盪',
+        synonyms: 'fluctuation / market swings / instability',
+        collocation: 'recent market volatility',
+        example: 'Recent volatility triggered by financing concerns has compressed equity valuations.',
+        exampleZh: '近期由融資疑慮引發的市場波動，已壓縮了股市估值。'
+      },
+      {
+        id: 'w-20261202-07', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'pullback', pos: 'n.',
+        zh: '回檔、短線拉回',
+        synonyms: 'temporary retreat / market correction / dip',
+        collocation: 'view the pullback as an entry point',
+        example: 'Analysts viewed the recent pullback as an attractive entry point for long-term buyers.',
+        exampleZh: '分析師將近期回檔視為長期買盤具吸引力的進場點。'
+      },
+      {
+        id: 'w-20261202-08', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'concerns', pos: 'n.',
+        zh: '疑慮、擔憂',
+        synonyms: 'worries / doubts / apprehensions',
+        collocation: 'circular financing concerns',
+        example: 'Investor concerns over rising borrowing costs dragged down growth stocks.',
+        exampleZh: '投資人對借貸成本上升的疑慮拖累了成長股表現。'
+      },
+      {
+        id: 'w-20261202-09', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'persistent', pos: 'adj.',
+        zh: '持續的、長期的',
+        synonyms: 'ongoing / sustained / lingering',
+        collocation: 'persistent skepticism',
+        example: 'Lower multiples reflect persistent skepticism over whether rapid AI profit growth can last.',
+        exampleZh: '較低的估值倍數反映市場對 AI 獲利高速成長能否持續仍抱持長期懷疑態度。'
+      },
+      {
+        id: 'w-20261202-10', date: '2026-12-02', category: '股市走勢與市場情緒',
+        term: 'skepticism', pos: 'n.',
+        zh: '懷疑態度、疑慮',
+        synonyms: 'doubt / caution / wariness',
+        collocation: 'skepticism over profit growth',
+        example: 'The market\'s valuation reflects persistent skepticism regarding future earnings durability.',
+        exampleZh: '市場估值反映出對未來獲利持續性的懷疑態度。'
+      },
+
+      // 2. 估值、企業融資與投資評級 (15)
+      {
+        id: 'w-20261202-11', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'corporate', pos: 'adj.',
+        zh: '企業的、公司的',
+        synonyms: 'business / commercial / institutional',
+        collocation: 'corporate capital markets',
+        example: 'In corporate capital markets, technology giants continued to tap debt investors.',
+        exampleZh: '在企業資本市場方面，科技巨頭持續向債市投資人籌資。'
+      },
+      {
+        id: 'w-20261202-12', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'equity', pos: 'n.',
+        zh: '股票、權益（此處指股市）',
+        synonyms: 'stocks / shares / ownership stake',
+        collocation: 'U.S. equity indices / equity valuations',
+        example: 'The institute upgraded U.S. equity allocations to overweight in its annual outlook.',
+        exampleZh: '該機構在其年度展望中將美股配置調升至加碼。'
+      },
+      {
+        id: 'w-20261202-13', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'valuations', pos: 'n.',
+        zh: '估值、評價',
+        synonyms: 'pricing / asset appraisals / multiples',
+        collocation: 'compressed equity valuations',
+        example: 'Rising interest rates tend to weigh on high-growth technology valuations.',
+        exampleZh: '利率走升往往對高成長科技股的估值造成壓力。'
+      },
+      {
+        id: 'w-20261202-14', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'compressed', pos: 'v.',
+        zh: '壓縮（使本益比或估值下修）',
+        synonyms: 'lowered / squeezed / contracted',
+        collocation: 'compressed equity valuations',
+        example: 'Governance turmoil has compressed equity valuations across the semiconductor sector.',
+        exampleZh: '公司治理動盪壓縮了整個半導體產業的股市估值。'
+      },
+      {
+        id: 'w-20261202-15', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'forward earnings', pos: 'n. phr.',
+        zh: '預估獲利、遠期盈餘',
+        synonyms: 'projected profits / expected future net income',
+        collocation: 'trades at 17 times forward earnings',
+        example: 'The S&P 500 currently trades at roughly 17 times forward earnings.',
+        exampleZh: '標普 500 指數目前以約 17 倍的預估本益比交易。'
+      },
+      {
+        id: 'w-20261202-16', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'multiple', pos: 'n.',
+        zh: '估值倍數（如 P/E、EV/EBITDA）',
+        synonyms: 'valuation ratio / price-to-earnings ratio',
+        collocation: 'its lowest multiple since 2023',
+        example: 'The benchmark index is trading at its lowest multiple since 2023.',
+        exampleZh: '該基準指數目前處於 2023 年以來的最低估值倍數。'
+      },
+      {
+        id: 'w-20261202-17', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'circular financing', pos: 'n. phr.',
+        zh: '循環融資（巨頭投資新創再回購算力）',
+        synonyms: 'round-trip funding / reciprocal vendor financing',
+        collocation: 'circular financing concerns',
+        example: 'Analysts scrutinized circular financing arrangements across the AI supply chain.',
+        exampleZh: '分析師仔細檢視了 AI 供應鏈中的循環融資安排。'
+      },
+      {
+        id: 'w-20261202-18', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'governance', pos: 'n.',
+        zh: '公司治理',
+        synonyms: 'corporate oversight / board management',
+        collocation: 'governance turmoil',
+        example: 'Institutional investors demanded stronger governance following boardroom disputes.',
+        exampleZh: '在董事會紛爭之後，機構投資人要求強化公司治理。'
+      },
+      {
+        id: 'w-20261202-19', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'turmoil', pos: 'n.',
+        zh: '動盪、混亂',
+        synonyms: 'upheaval / instability / turbulence',
+        collocation: 'governance turmoil',
+        example: 'Leadership turmoil shook investor confidence in the newly listed firm.',
+        exampleZh: '領導層動盪動搖了投資人對這家新上市公司的信心。'
+      },
+      {
+        id: 'w-20261202-20', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'overweight', pos: 'n./adj.',
+        zh: '加碼、優於大盤（投資評級）',
+        synonyms: 'increase holdings / outperform',
+        collocation: 'upgraded U.S. equities to overweight',
+        example: 'BlackRock upgraded U.S. equities to overweight from neutral in its 2027 outlook.',
+        exampleZh: '貝萊德在其 2027 年展望中將美股評級從中立調升至加碼。'
+      },
+      {
+        id: 'w-20261202-21', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'neutral', pos: 'n./adj.',
+        zh: '中立（投資評級）',
+        synonyms: 'hold / market-perform / equal-weight',
+        collocation: 'upgraded from neutral',
+        example: 'Several brokerages maintained a neutral rating on European utilities.',
+        exampleZh: '數家券商維持對歐洲公用事業類股的中立評級。'
+      },
+      {
+        id: 'w-20261202-22', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'outlook', pos: 'n.',
+        zh: '展望、前景',
+        synonyms: 'forecast / projection / perspective',
+        collocation: '2027 market outlook',
+        example: 'The investment bank raised its GDP growth outlook for the coming year.',
+        exampleZh: '該投資銀行上調了明年的 GDP 成長展望。'
+      },
+      {
+        id: 'w-20261202-23', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'private placement', pos: 'n. phr.',
+        zh: '私募（向特定合格投資人發行）',
+        synonyms: 'private offering / direct issuance to select investors',
+        collocation: 'raise $13 billion through a private placement',
+        example: 'Amazon announced plans to raise $13 billion through a private placement.',
+        exampleZh: '亞馬遜宣布計畫透過私募籌資 130 億美元。'
+      },
+      {
+        id: 'w-20261202-24', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'convertible senior notes', pos: 'n. phr.',
+        zh: '可轉換優先票據',
+        synonyms: 'equity-linked debt securities / convertible bonds',
+        collocation: 'issue convertible senior notes',
+        example: 'The company issued convertible senior notes that can be exchanged for stock.',
+        exampleZh: '該公司發行了可轉換為普通股的可轉換優先票據。'
+      },
+      {
+        id: 'w-20261202-25', date: '2026-12-02', category: '估值、企業融資與投資評級',
+        term: 'rollout', pos: 'n.',
+        zh: '推出、正式發布（新產品或政策）',
+        synonyms: 'launch / introduction / deployment',
+        collocation: 'the rollout of a new AI chip',
+        example: 'Shares climbed alongside the rollout of a new next-generation AI chip.',
+        exampleZh: '隨著新款次世代 AI 晶片的推出，股價同步走揚。'
+      },
+
+      // 3. 總體經濟與貨幣政策 (7)
+      {
+        id: 'w-20261202-26', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'resilient', pos: 'adj.',
+        zh: '具韌性的、抗跌強勁的',
+        synonyms: 'robust / durable / withstanding pressure',
+        collocation: 'resilient economic data',
+        example: 'On the macroeconomic front, resilient data reinforced expectations for rate hikes.',
+        exampleZh: '在總體經濟層面，具韌性的數據強化了升息預期。'
+      },
+      {
+        id: 'w-20261202-27', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'reinforced', pos: 'v.',
+        zh: '強化、增強（預期或趨勢）',
+        synonyms: 'strengthened / bolstered / underpinned',
+        collocation: 'reinforced expectations',
+        example: 'Strong hiring numbers reinforced expectations that the central bank will stay hawkish.',
+        exampleZh: '強勁的聘僱數據強化了央行維持鷹派立場的預期。'
+      },
+      {
+        id: 'w-20261202-28', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'monetary tightening', pos: 'n. phr.',
+        zh: '貨幣緊縮（升息或縮表抑通膨）',
+        synonyms: 'interest rate hikes / restrictive central bank policy',
+        collocation: 'expectations for monetary tightening',
+        example: 'Traders prepared for another round of monetary tightening amid sticky inflation.',
+        exampleZh: '在通膨居高不下之際，交易員為新一輪貨幣緊縮做好準備。'
+      },
+      {
+        id: 'w-20261202-29', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'hovered', pos: 'v.',
+        zh: '徘徊、維持在……附近',
+        synonyms: 'lingered / remained near / stayed around',
+        collocation: 'hovered near four-year highs',
+        example: 'A manufacturing survey hovered near four-year highs in November.',
+        exampleZh: '11 月製造業調查指數徘徊在近四年高點附近。'
+      },
+      {
+        id: 'w-20261202-30', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'robust', pos: 'adj.',
+        zh: '穩健的、強勁的',
+        synonyms: 'strong / solid / vigorous',
+        collocation: 'robust order growth',
+        example: 'Factory activity remained elevated on robust order growth.',
+        exampleZh: '受惠於強勁的訂單成長，工廠活動維持高檔。'
+      },
+      {
+        id: 'w-20261202-31', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'job openings', pos: 'n. phr.',
+        zh: '職位空缺（職缺）',
+        synonyms: 'job vacancies / open positions',
+        collocation: 'October job openings unexpectedly increased',
+        example: 'October job openings unexpectedly increased, signaling a tight labor market.',
+        exampleZh: '10 月職位空缺數意外增加，顯示勞動市場依然吃緊。'
+      },
+      {
+        id: 'w-20261202-32', date: '2026-12-02', category: '總體經濟與貨幣政策',
+        term: 'priced in', pos: 'v. phr.',
+        zh: '反映於價格中、市場已預先計入',
+        synonyms: 'factored into market prices / discounted in advance',
+        collocation: 'fully priced in an interest rate hike',
+        example: 'Money market traders have almost fully priced in an interest rate hike next week.',
+        exampleZh: '貨幣市場交易員幾乎已將下週升息完全反映於價格中。'
+      }
+    ];
+
+    const STORAGE_KEY = 'finvocab_studio_v1';
+    const DEFAULT_SHEET_ID = '1DnJ-P6uj0i-Stxk_v8hJwD9tFJQyzRzlr_lbaxlMfDs';
+    const DEFAULT_SHEET_NAME = 'Words';
+
+    let state = {
+      words: [],
+      progress: {}, // id -> { status: 'due'|'learning'|'mastered', nextReview: ISOString, reviews: number }
+      quizStats: { total: 0, correct: 0 },
+      sheetId: DEFAULT_SHEET_ID,
+      lastSyncedAt: null,
+      activeTab: 'flashcards',
+      filters: { date: 'all', category: 'all', status: 'all' },
+      speech: { rate: 1.0, lang: 'en-US' },
+      fc: { deckIds: [], index: 0, flipped: false },
+      cloze: { questions: [], index: 0, score: 0, answered: false },
+      match: { mode: 'zh', pairs: [], selectedLeft: null, selectedRight: null, matchedIds: new Set(), mistakes: 0, startTime: 0, timerHandle: null },
+      dict: { deckIds: [], index: 0, hintLevel: 0 }
+    };
+
+    function loadState() {
+      let saved = null;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) saved = JSON.parse(raw);
+      } catch (e) {
+        saved = null;
+      }
+
+      if (saved && Array.isArray(saved.words) && saved.words.length > 0) {
+        state.words = saved.words;
+        state.progress = saved.progress || {};
+        state.quizStats = saved.quizStats || { total: 0, correct: 0 };
+        state.sheetId = saved.sheetId || DEFAULT_SHEET_ID;
+        state.lastSyncedAt = saved.lastSyncedAt || null;
+      } else {
+        state.words = INITIAL_WORDS.map(w => ({ ...w }));
+        state.progress = {};
+        state.quizStats = { total: 0, correct: 0 };
+        state.sheetId = DEFAULT_SHEET_ID;
+        state.lastSyncedAt = null;
+      }
+
+      // Ensure every word has progress entry
+      state.words.forEach(w => {
+        if (!state.progress[w.id]) {
+          state.progress[w.id] = { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+        }
+      });
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          words: state.words,
+          progress: state.progress,
+          quizStats: state.quizStats,
+          sheetId: state.sheetId,
+          lastSyncedAt: state.lastSyncedAt
+        }));
+      } catch (e) {
+        // Ignore storage quota or sandbox restrictions
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) {
+        showToast('此瀏覽器不支援語音合成功能');
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = state.speech.lang;
+        utter.rate = state.speech.rate;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        showToast('無法播放語音');
+      }
+    }
+
+    function getEffectiveStatus(wordId) {
+      const p = state.progress[wordId];
+      if (!p) return 'due';
+      if (p.status === 'due') return 'due';
+      if (p.nextReview && new Date(p.nextReview).getTime() <= Date.now()) {
+        return 'due';
+      }
+      return p.status;
+    }
+
+    function getFilteredWords() {
+      return state.words.filter(w => {
+        if (state.filters.date !== 'all' && w.date !== state.filters.date) return false;
+        if (state.filters.category !== 'all' && w.category !== state.filters.category) return false;
+        if (state.filters.status !== 'all') {
+          const eff = getEffectiveStatus(w.id);
+          if (eff !== state.filters.status) return false;
+        }
+        return true;
+      });
+    }
+
+    function escapeRegex(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function blankSentence(example, term) {
+      if (!example) return '（此單字尚無例句）';
+      const re = new RegExp(escapeRegex(term), 'ig');
+      if (re.test(example)) {
+        return example.replace(re, '________');
+      }
+      // Fallback: try first root word
+      const firstWord = term.split(/\s+/)[0];
+      if (firstWord && firstWord.length >= 4) {
+        const re2 = new RegExp(escapeRegex(firstWord.slice(0, Math.max(4, firstWord.length - 1))) + '[a-z-]*', 'ig');
+        if (re2.test(example)) return example.replace(re2, '________');
+      }
+      return example;
+    }
+
+    function highlightTerm(example, term) {
+      if (!example) return '';
+      const safeExample = example.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const re = new RegExp('(' + escapeRegex(term) + ')', 'ig');
+      return safeExample.replace(re, '<strong class="text-ink bg-amber-100/80 px-1 rounded">$1</strong>');
+    }
+
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function populateFilterOptions() {
+      const dateSel = document.getElementById('filter-date');
+      const catSel = document.getElementById('filter-category');
+      const prevDate = state.filters.date;
+      const prevCat = state.filters.category;
+
+      const dates = [...new Set(state.words.map(w => w.date))].sort().reverse();
+      const cats = [...new Set(state.words.map(w => w.category))];
+
+      dateSel.innerHTML = '<option value="all">全部日期</option>' +
+        dates.map(d => `<option value="${d}">${d}</option>`).join('');
+      catSel.innerHTML = '<option value="all">全部分類</option>' +
+        cats.map(c => `<option value="${c}">${c}</option>`).join('');
+
+      dateSel.value = dates.includes(prevDate) ? prevDate : 'all';
+      catSel.value = cats.includes(prevCat) ? prevCat : 'all';
+      state.filters.date = dateSel.value;
+      state.filters.category = catSel.value;
+    }
+
+    function updateStats() {
+      const total = state.words.length;
+      let due = 0;
+      let mastered = 0;
+      state.words.forEach(w => {
+        const st = getEffectiveStatus(w.id);
+        if (st === 'due') due++;
+        if (st === 'mastered') mastered++;
+      });
+
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-due').textContent = due;
+      document.getElementById('stat-mastered').textContent = mastered;
+      if (state.quizStats.total > 0) {
+        const pct = Math.round((state.quizStats.correct / state.quizStats.total) * 100);
+        document.getElementById('stat-accuracy').textContent = `${pct}%`;
+      } else {
+        document.getElementById('stat-accuracy').textContent = '--';
+      }
+    }
+
+    // ==================== FLASHCARDS ====================
+    function resetFlashcardDeck(shuffle = false) {
+      const filtered = getFilteredWords();
+      let ids = filtered.map(w => w.id);
+      if (shuffle) ids = shuffleArray(ids);
+      state.fc.deckIds = ids;
+      state.fc.index = 0;
+      state.fc.flipped = false;
+      renderFlashcard();
+    }
+
+    function renderFlashcard() {
+      const emptyEl = document.getElementById('fc-empty');
+      const stageEl = document.getElementById('fc-stage');
+      const progressText = document.getElementById('fc-progress-text');
+      const progressBar = document.getElementById('fc-progress-bar');
+
+      const total = state.fc.deckIds.length;
+      if (total === 0) {
+        emptyEl.classList.remove('hidden');
+        stageEl.classList.add('hidden');
+        progressText.textContent = '0 / 0';
+        progressBar.style.width = '0%';
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      stageEl.classList.remove('hidden');
+
+      if (state.fc.index >= total) state.fc.index = 0;
+      if (state.fc.index < 0) state.fc.index = total - 1;
+
+      const word = state.words.find(w => w.id === state.fc.deckIds[state.fc.index]);
+      if (!word) return;
+
+      progressText.textContent = `${state.fc.index + 1} / ${total}`;
+      progressBar.style.width = `${Math.round(((state.fc.index + 1) / total) * 100)}%`;
+
+      const inner = document.getElementById('fc-card-inner');
+      inner.classList.toggle('is-flipped', state.fc.flipped);
+
+      document.getElementById('fc-category').textContent = word.category;
+      document.getElementById('fc-date').textContent = word.date;
+      document.getElementById('fc-term').textContent = word.term;
+      document.getElementById('fc-pos').textContent = word.pos;
+
+      const eff = getEffectiveStatus(word.id);
+      const badge = document.getElementById('fc-status-badge');
+      if (eff === 'mastered') {
+        badge.textContent = '已精通';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-emeraldDeep border border-teal-200';
+      } else if (eff === 'learning') {
+        badge.textContent = '學習中';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-ink border border-blue-200';
+      } else {
+        badge.textContent = '待複習';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amberDeep border border-amber-200';
+      }
+
+      const hintEl = document.getElementById('fc-hint-text');
+      hintEl.classList.add('hidden');
+      hintEl.textContent = blankSentence(word.example, word.term);
+
+      document.getElementById('fc-back-term').textContent = word.term;
+      document.getElementById('fc-back-pos').textContent = word.pos;
+      document.getElementById('fc-zh').textContent = word.zh;
+      document.getElementById('fc-synonyms').textContent = word.synonyms || '—';
+      document.getElementById('fc-collocation').textContent = word.collocation || '—';
+      document.getElementById('fc-example').innerHTML = highlightTerm(word.example, word.term);
+      document.getElementById('fc-example-zh').textContent = word.exampleZh || '';
+    }
+
+    function rateCurrentFlashcard(rating) {
+      if (state.fc.deckIds.length === 0) return;
+      const wordId = state.fc.deckIds[state.fc.index];
+      const now = Date.now();
+      const dayMs = 86400000;
+      const prev = state.progress[wordId] || { reviews: 0 };
+
+      if (rating === 1) {
+        state.progress[wordId] = { status: 'due', nextReview: new Date(now).toISOString(), reviews: prev.reviews + 1 };
+        // Re-insert near end of current session if more than 2 cards
+        if (state.fc.deckIds.length > 2) {
+          state.fc.deckIds.push(wordId);
+        }
+        showToast('已標記為不熟，稍後本輪再練一次');
+      } else if (rating === 2) {
+        state.progress[wordId] = { status: 'learning', nextReview: new Date(now + 1 * dayMs).toISOString(), reviews: prev.reviews + 1 };
+        showToast('已排程 1 天後複習');
+      } else if (rating === 3) {
+        state.progress[wordId] = { status: 'learning', nextReview: new Date(now + 3 * dayMs).toISOString(), reviews: prev.reviews + 1 };
+        showToast('已排程 3 天後複習');
+      } else if (rating === 4) {
+        state.progress[wordId] = { status: 'mastered', nextReview: new Date(now + 7 * dayMs).toISOString(), reviews: prev.reviews + 1 };
+        showToast('已標記為精通（7 天後複習）');
+      }
+
+      saveState();
+      updateStats();
+
+      state.fc.flipped = false;
+      if (state.fc.index < state.fc.deckIds.length - 1) {
+        state.fc.index++;
+      } else {
+        state.fc.index = 0;
+        showToast('本輪單字卡已全部看過一次');
+      }
+      renderFlashcard();
+    }
+
+    // ==================== CLOZE QUIZ ====================
+    function startClozeQuiz() {
+      const pool = getFilteredWords().length >= 4 ? getFilteredWords() : state.words;
+      const picked = shuffleArray(pool).slice(0, Math.min(10, pool.length));
+      state.cloze = {
+        questions: picked.map(word => {
+          const distractors = shuffleArray(state.words.filter(w => w.id !== word.id)).slice(0, 3);
+          const options = shuffleArray([word, ...distractors]);
+          return { word, options };
+        }),
+        index: 0,
+        score: 0,
+        answered: false
+      };
+      document.getElementById('cloze-body').classList.remove('hidden');
+      document.getElementById('cloze-summary').classList.add('hidden');
+      renderClozeQuestion();
+    }
+
+    function renderClozeQuestion() {
+      const qObj = state.cloze.questions[state.cloze.index];
+      if (!qObj) return;
+
+      document.getElementById('cloze-score-badge').textContent = `題號 ${state.cloze.index + 1} / ${state.cloze.questions.length}`;
+      document.getElementById('cloze-category').textContent = qObj.word.category;
+      document.getElementById('cloze-question').textContent = blankSentence(qObj.word.example, qObj.word.term);
+
+      const feedbackEl = document.getElementById('cloze-feedback');
+      feedbackEl.classList.add('hidden');
+      document.getElementById('btn-cloze-next').classList.add('hidden');
+
+      const optsEl = document.getElementById('cloze-options');
+      const labels = ['A', 'B', 'C', 'D'];
+      optsEl.innerHTML = qObj.options.map((opt, idx) => `
+        <button data-opt-id="${opt.id}" type="button" class="cloze-opt text-left p-4 rounded-xl border border-line bg-white hover:border-ink hover:bg-slate-50 transition flex items-start gap-3">
+          <span class="w-6 h-6 rounded-md bg-slate-100 text-ink font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">${labels[idx]}</span>
+          <div>
+            <div class="font-semibold text-ink">${opt.term}</div>
+            <div class="text-xs text-muted italic">${opt.pos}</div>
+          </div>
+        </button>
+      `).join('');
+
+      optsEl.querySelectorAll('.cloze-opt').forEach(btn => {
+        btn.addEventListener('click', () => handleClozeAnswer(btn.getAttribute('data-opt-id')));
+      });
+    }
+
+    function handleClozeAnswer(selectedId) {
+      if (state.cloze.answered) return;
+      state.cloze.answered = true;
+
+      const qObj = state.cloze.questions[state.cloze.index];
+      const isCorrect = selectedId === qObj.word.id;
+
+      state.quizStats.total++;
+      if (isCorrect) {
+        state.cloze.score++;
+        state.quizStats.correct++;
+      } else {
+        // Mark missed word as due
+        const prev = state.progress[qObj.word.id] || { reviews: 0 };
+        state.progress[qObj.word.id] = { status: 'due', nextReview: new Date().toISOString(), reviews: prev.reviews + 1 };
+      }
+      saveState();
+      updateStats();
+
+      document.querySelectorAll('.cloze-opt').forEach(btn => {
+        const oid = btn.getAttribute('data-opt-id');
+        btn.disabled = true;
+        if (oid === qObj.word.id) {
+          btn.classList.add('border-emeraldDeep', 'bg-teal-50');
+        } else if (oid === selectedId && !isCorrect) {
+          btn.classList.add('border-roseDeep', 'bg-rose-50');
+        } else {
+          btn.classList.add('opacity-55');
+        }
+      });
+
+      const fb = document.getElementById('cloze-feedback');
+      fb.classList.remove('hidden');
+      if (isCorrect) {
+        fb.className = 'rounded-xl p-4 border border-teal-200 bg-teal-50 text-sm space-y-1';
+        fb.innerHTML = `<div class="font-bold text-emeraldDeep">答對了 — ${qObj.word.term}（${qObj.word.zh}）</div>
+          <div class="text-slate-700">${qObj.word.exampleZh}</div>
+          <div class="text-xs text-muted">同義替換：${qObj.word.synonyms}</div>`;
+      } else {
+        fb.className = 'rounded-xl p-4 border border-rose-200 bg-rose-50 text-sm space-y-1';
+        fb.innerHTML = `<div class="font-bold text-roseDeep">正解為 ${qObj.word.term}（${qObj.word.zh}）— 已加入待複習清單</div>
+          <div class="text-slate-700">${qObj.word.exampleZh}</div>
+          <div class="text-xs text-muted">同義替換：${qObj.word.synonyms}</div>`;
+      }
+
+      const nextBtn = document.getElementById('btn-cloze-next');
+      nextBtn.textContent = state.cloze.index === state.cloze.questions.length - 1 ? '查看測驗結果' : '下一題';
+      nextBtn.classList.remove('hidden');
+    }
+
+    // ==================== MATCHING GAME ====================
+    function stopMatchTimer() {
+      if (state.match.timerHandle) {
+        clearInterval(state.match.timerHandle);
+        state.match.timerHandle = null;
+      }
+    }
+
+    function startMatchRound() {
+      stopMatchTimer();
+      const pool = getFilteredWords().length >= 6 ? getFilteredWords() : state.words;
+      const picked = shuffleArray(pool).slice(0, Math.min(6, pool.length));
+      state.match.pairs = picked;
+      state.match.selectedLeft = null;
+      state.match.selectedRight = null;
+      state.match.matchedIds = new Set();
+      state.match.mistakes = 0;
+      state.match.startTime = Date.now();
+
+      document.getElementById('match-done').classList.add('hidden');
+      document.getElementById('match-right-label').textContent = state.match.mode === 'zh' ? '財經語境中文' : '多益同義替換';
+
+      const leftItems = shuffleArray(picked);
+      const rightItems = shuffleArray(picked);
+
+      const leftEl = document.getElementById('match-left');
+      const rightEl = document.getElementById('match-right');
+
+      leftEl.innerHTML = leftItems.map(w => `
+        <button data-side="left" data-id="${w.id}" type="button" class="match-tile w-full text-left px-4 py-3 rounded-xl border border-line bg-white hover:border-ink/50 text-sm font-semibold text-ink">
+          ${w.term} <span class="text-xs font-normal text-muted italic ml-1">${w.pos}</span>
+        </button>
+      `).join('');
+
+      rightEl.innerHTML = rightItems.map(w => `
+        <button data-side="right" data-id="${w.id}" type="button" class="match-tile w-full text-left px-4 py-3 rounded-xl border border-line bg-white hover:border-ink/50 text-sm text-ink">
+          ${state.match.mode === 'zh' ? w.zh : (w.synonyms || w.zh)}
+        </button>
+      `).join('');
+
+      document.querySelectorAll('.match-tile').forEach(btn => {
+        btn.addEventListener('click', () => handleMatchClick(btn));
+      });
+
+      const timerEl = document.getElementById('match-timer');
+      timerEl.textContent = '00:00';
+      state.match.timerHandle = setInterval(() => {
+        const secs = Math.floor((Date.now() - state.match.startTime) / 1000);
+        const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+        const ss = String(secs % 60).padStart(2, '0');
+        timerEl.textContent = `${mm}:${ss}`;
+      }, 500);
+    }
+
+    function handleMatchClick(btn) {
+      const side = btn.getAttribute('data-side');
+      const id = btn.getAttribute('data-id');
+      if (state.match.matchedIds.has(id)) return;
+
+      document.querySelectorAll(`.match-tile[data-side="${side}"]`).forEach(b => b.classList.remove('selected', 'wrong'));
+      btn.classList.add('selected');
+
+      if (side === 'left') state.match.selectedLeft = id;
+      else state.match.selectedRight = id;
+
+      if (state.match.selectedLeft && state.match.selectedRight) {
+        const lBtn = document.querySelector(`.match-tile[data-side="left"][data-id="${state.match.selectedLeft}"]`);
+        const rBtn = document.querySelector(`.match-tile[data-side="right"][data-id="${state.match.selectedRight}"]`);
+
+        if (state.match.selectedLeft === state.match.selectedRight) {
+          state.match.matchedIds.add(state.match.selectedLeft);
+          lBtn.classList.remove('selected');
+          rBtn.classList.remove('selected');
+          lBtn.classList.add('matched');
+          rBtn.classList.add('matched');
+          state.match.selectedLeft = null;
+          state.match.selectedRight = null;
+
+          if (state.match.matchedIds.size === state.match.pairs.length) {
+            stopMatchTimer();
+            const secs = Math.max(1, Math.round((Date.now() - state.match.startTime) / 1000));
+            document.getElementById('match-done-meta').textContent = `耗時 ${secs} 秒 · 失誤 ${state.match.mistakes} 次`;
+            document.getElementById('match-done').classList.remove('hidden');
+          }
+        } else {
+          state.match.mistakes++;
+          lBtn.classList.add('wrong');
+          rBtn.classList.add('wrong');
+          setTimeout(() => {
+            lBtn.classList.remove('selected', 'wrong');
+            rBtn.classList.remove('selected', 'wrong');
+          }, 420);
+          state.match.selectedLeft = null;
+          state.match.selectedRight = null;
+        }
+      }
+    }
+
+    // ==================== DICTATION ====================
+    function resetDictationDeck() {
+      const pool = getFilteredWords().length > 0 ? getFilteredWords() : state.words;
+      state.dict.deckIds = shuffleArray(pool.map(w => w.id));
+      state.dict.index = 0;
+      state.dict.hintLevel = 0;
+      renderDictation();
+    }
+
+    function renderDictation() {
+      if (state.dict.deckIds.length === 0) return;
+      if (state.dict.index >= state.dict.deckIds.length) state.dict.index = 0;
+      const word = state.words.find(w => w.id === state.dict.deckIds[state.dict.index]);
+      if (!word) return;
+
+      state.dict.hintLevel = 0;
+      document.getElementById('dict-counter').textContent = `${state.dict.index + 1} / ${state.dict.deckIds.length}`;
+      document.getElementById('dict-zh').textContent = word.zh;
+      document.getElementById('dict-pos-syn').textContent = `${word.pos} · 同義詞：${word.synonyms || '—'}`;
+      document.getElementById('dict-sentence').textContent = blankSentence(word.example, word.term);
+      document.getElementById('dict-input').value = '';
+      document.getElementById('dict-feedback').classList.add('hidden');
+      document.getElementById('dict-input').focus();
+    }
+
+    // ==================== WORD BANK TABLE ====================
+    function renderBankTable() {
+      const query = (document.getElementById('bank-search').value || '').trim().toLowerCase();
+      const list = getFilteredWords().filter(w => {
+        if (!query) return true;
+        return w.term.toLowerCase().includes(query) ||
+          w.zh.toLowerCase().includes(query) ||
+          (w.synonyms || '').toLowerCase().includes(query);
+      });
+
+      document.getElementById('bank-count').textContent = list.length;
+      const tbody = document.getElementById('bank-tbody');
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-muted text-sm">找不到符合條件的單字</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(w => {
+        const eff = getEffectiveStatus(w.id);
+        let statusHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amberDeep">待複習</span>';
+        if (eff === 'mastered') statusHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-emeraldDeep">已精通</span>';
+        else if (eff === 'learning') statusHtml = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-ink">學習中</span>';
+
+        return `
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-3 pr-3">
+              <div class="font-semibold text-ink">${w.term}</div>
+              <div class="text-xs text-muted italic">${w.pos} · ${w.category}</div>
+            </td>
+            <td class="py-3 px-3 text-ink">${w.zh}</td>
+            <td class="py-3 px-3 text-xs text-muted hidden md:table-cell">${w.synonyms || '—'}</td>
+            <td class="py-3 px-3 text-xs text-muted tabular-nums hidden sm:table-cell">${w.date}</td>
+            <td class="py-3 px-3">${statusHtml}</td>
+            <td class="py-3 pl-3 text-right whitespace-nowrap space-x-1">
+              <button data-speak="${w.term.replace(/"/g, '&quot;')}" type="button" class="bank-speak-btn px-2 py-1 rounded border border-line text-xs text-ink hover:bg-slate-100">發音</button>
+              <button data-del="${w.id}" type="button" class="bank-del-btn px-2 py-1 rounded border border-line text-xs text-roseDeep hover:bg-rose-50">刪除</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.bank-speak-btn').forEach(btn => {
+        btn.addEventListener('click', () => speakText(btn.getAttribute('data-speak')));
+      });
+      tbody.querySelectorAll('.bank-del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del');
+          state.words = state.words.filter(w => w.id !== id);
+          delete state.progress[id];
+          saveState();
+          refreshAllViews();
+          showToast('已從單字庫移除該單字');
+        });
+      });
+    }
+
+    // ==================== TAB & GLOBAL REFRESH ====================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      stopMatchTimer();
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.getAttribute('data-tab') === tabName;
+        btn.className = active
+          ? 'nav-tab px-3.5 py-2.5 text-sm font-semibold border-b-2 border-ink text-ink whitespace-nowrap transition'
+          : 'nav-tab px-3.5 py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition';
+      });
+
+      document.querySelectorAll('.tab-view').forEach(sec => {
+        sec.classList.toggle('hidden', sec.id !== `view-${tabName}`);
+      });
+
+      if (tabName === 'flashcards') renderFlashcard();
+      if (tabName === 'cloze') startClozeQuiz();
+      if (tabName === 'match') startMatchRound();
+      if (tabName === 'dictation') resetDictationDeck();
+      if (tabName === 'bank') renderBankTable();
+    }
+
+    function refreshAllViews() {
+      populateFilterOptions();
+      updateStats();
+      resetFlashcardDeck(false);
+      if (state.activeTab === 'cloze') startClozeQuiz();
+      if (state.activeTab === 'match') startMatchRound();
+      if (state.activeTab === 'dictation') resetDictationDeck();
+      if (state.activeTab === 'bank') renderBankTable();
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    function initEvents() {
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+
+      // Filters
+      ['filter-date', 'filter-category', 'filter-status'].forEach(id => {
+        document.getElementById(id).addEventListener('change', e => {
+          const key = id.replace('filter-', '');
+          state.filters[key] = e.target.value;
+          resetFlashcardDeck(false);
+          if (state.activeTab === 'cloze') startClozeQuiz();
+          if (state.activeTab === 'match') startMatchRound();
+          if (state.activeTab === 'dictation') resetDictationDeck();
+          if (state.activeTab === 'bank') renderBankTable();
+        });
+      });
+
+      // Speech settings
+      document.getElementById('btn-speech-rate').addEventListener('click', e => {
+        state.speech.rate = state.speech.rate === 1.0 ? 0.85 : 1.0;
+        e.target.textContent = state.speech.rate === 1.0 ? '1.0x' : '0.85x';
+      });
+      document.getElementById('btn-speech-accent').addEventListener('click', e => {
+        state.speech.lang = state.speech.lang === 'en-US' ? 'en-GB' : 'en-US';
+        e.target.textContent = state.speech.lang === 'en-US' ? '美式 US' : '英式 UK';
+      });
+
+      // Flashcards
+      document.getElementById('fc-card-inner').addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        state.fc.flipped = !state.fc.flipped;
+        document.getElementById('fc-card-inner').classList.toggle('is-flipped', state.fc.flipped);
+      });
+      document.getElementById('btn-fc-audio').addEventListener('click', e => {
+        e.stopPropagation();
+        const word = state.words.find(w => w.id === state.fc.deckIds[state.fc.index]);
+        if (word) speakText(word.term);
+      });
+      document.getElementById('btn-fc-back-audio').addEventListener('click', e => {
+        e.stopPropagation();
+        const word = state.words.find(w => w.id === state.fc.deckIds[state.fc.index]);
+        if (word) speakText(word.term);
+      });
+      document.getElementById('btn-fc-hint').addEventListener('click', e => {
+        e.stopPropagation();
+        document.getElementById('fc-hint-text').classList.toggle('hidden');
+      });
+      document.getElementById('btn-fc-shuffle').addEventListener('click', () => {
+        resetFlashcardDeck(true);
+        showToast('已隨機洗牌');
+      });
+      document.getElementById('btn-fc-prev').addEventListener('click', () => {
+        state.fc.flipped = false;
+        state.fc.index--;
+        renderFlashcard();
+      });
+      document.getElementById('btn-fc-next').addEventListener('click', () => {
+        state.fc.flipped = false;
+        state.fc.index++;
+        renderFlashcard();
+      });
+      document.querySelectorAll('.srs-btn').forEach(btn => {
+        btn.addEventListener('click', () => rateCurrentFlashcard(Number(btn.getAttribute('data-rate'))));
+      });
+
+      // Keyboard shortcuts for flashcards
+      document.addEventListener('keydown', e => {
+        if (state.activeTab !== 'flashcards') return;
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+        if (!document.getElementById('modal-import').classList.contains('hidden')) return;
+        if (!document.getElementById('modal-deploy').classList.contains('hidden')) return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          state.fc.flipped = !state.fc.flipped;
+          document.getElementById('fc-card-inner').classList.toggle('is-flipped', state.fc.flipped);
+        } else if (e.key === 'a' || e.key === 'A') {
+          const word = state.words.find(w => w.id === state.fc.deckIds[state.fc.index]);
+          if (word) speakText(word.term);
+        } else if (['1', '2', '3', '4'].includes(e.key)) {
+          rateCurrentFlashcard(Number(e.key));
+        } else if (e.key === 'ArrowRight') {
+          state.fc.flipped = false;
+          state.fc.index++;
+          renderFlashcard();
+        } else if (e.key === 'ArrowLeft') {
+          state.fc.flipped = false;
+          state.fc.index--;
+          renderFlashcard();
+        }
+      });
+
+      // Cloze Quiz
+      document.getElementById('btn-cloze-restart').addEventListener('click', startClozeQuiz);
+      document.getElementById('btn-cloze-retry').addEventListener('click', startClozeQuiz);
+      document.getElementById('btn-cloze-next').addEventListener('click', () => {
+        if (state.cloze.index < state.cloze.questions.length - 1) {
+          state.cloze.index++;
+          state.cloze.answered = false;
+          renderClozeQuestion();
+        } else {
+          document.getElementById('cloze-body').classList.add('hidden');
+          document.getElementById('cloze-summary').classList.remove('hidden');
+          const total = state.cloze.questions.length;
+          const pct = Math.round((state.cloze.score / total) * 100);
+          document.getElementById('cloze-final-score').textContent = `${state.cloze.score} / ${total}（${pct}%）`;
+          document.getElementById('cloze-final-msg').textContent = pct >= 80
+            ? '語境掌握度很穩，建議切換到「聽力拼寫」進一步強化主動輸出。'
+            : '答錯的單字已自動標記為「待複習」，可切回單字卡針對不熟詞彙再刷一輪。';
+        }
+      });
+
+      // Matching Game
+      document.querySelectorAll('.match-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.match.mode = btn.getAttribute('data-match-mode');
+          document.querySelectorAll('.match-mode-btn').forEach(b => {
+            const on = b.getAttribute('data-match-mode') === state.match.mode;
+            b.className = on
+              ? 'match-mode-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-ink shadow-sm'
+              : 'match-mode-btn px-2.5 py-1 rounded-md text-xs font-medium text-muted hover:text-ink';
+          });
+          startMatchRound();
+        });
+      });
+      document.getElementById('btn-match-new').addEventListener('click', startMatchRound);
+      document.getElementById('btn-match-next').addEventListener('click', startMatchRound);
+
+      // Dictation
+      document.getElementById('btn-dict-play').addEventListener('click', () => {
+        const word = state.words.find(w => w.id === state.dict.deckIds[state.dict.index]);
+        if (word) speakText(word.term);
+      });
+      document.getElementById('btn-dict-skip').addEventListener('click', () => {
+        state.dict.index++;
+        renderDictation();
+      });
+      document.getElementById('btn-dict-hint').addEventListener('click', () => {
+        const word = state.words.find(w => w.id === state.dict.deckIds[state.dict.index]);
+        if (!word) return;
+        const masked = word.term.split(' ').map(part => {
+          if (part.length <= 2) return part[0] + '_';
+          return part[0] + '_'.repeat(part.length - 2) + part[part.length - 1];
+        }).join(' ');
+        const fb = document.getElementById('dict-feedback');
+        fb.className = 'rounded-xl p-3.5 border border-slate-200 bg-slate-50 text-sm text-ink font-mono';
+        fb.textContent = `拼字提示：${masked}`;
+        fb.classList.remove('hidden');
+      });
+      document.getElementById('btn-dict-reveal').addEventListener('click', () => {
+        const word = state.words.find(w => w.id === state.dict.deckIds[state.dict.index]);
+        if (!word) return;
+        const fb = document.getElementById('dict-feedback');
+        fb.className = 'rounded-xl p-3.5 border border-amber-200 bg-amber-50 text-sm text-amberDeep';
+        fb.innerHTML = `正確拼法：<strong>${word.term}</strong>（已自動播放發音）`;
+        fb.classList.remove('hidden');
+        speakText(word.term);
+      });
+      document.getElementById('dict-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const word = state.words.find(w => w.id === state.dict.deckIds[state.dict.index]);
+        if (!word) return;
+        const ans = document.getElementById('dict-input').value.trim().toLowerCase().replace(/\s+/g, ' ');
+        const target = word.term.trim().toLowerCase().replace(/\s+/g, ' ');
+        const fb = document.getElementById('dict-feedback');
+        fb.classList.remove('hidden');
+
+        if (ans === target) {
+          state.quizStats.total++;
+          state.quizStats.correct++;
+          saveState();
+          updateStats();
+          fb.className = 'rounded-xl p-3.5 border border-teal-200 bg-teal-50 text-sm text-emeraldDeep flex items-center justify-between gap-2';
+          fb.innerHTML = `<span><strong>完全正確</strong>：${word.term}（${word.zh}）</span>
+            <button id="btn-dict-next-inline" type="button" class="px-3 py-1 rounded-lg bg-emeraldDeep text-white text-xs font-semibold">下一題</button>`;
+          document.getElementById('btn-dict-next-inline').addEventListener('click', () => {
+            state.dict.index++;
+            renderDictation();
+          });
+        } else {
+          state.quizStats.total++;
+          saveState();
+          updateStats();
+          fb.className = 'rounded-xl p-3.5 border border-rose-200 bg-rose-50 text-sm text-roseDeep';
+          fb.innerHTML = `拼寫不完全符合。你輸入了「${ans || '空白'}」，請再試一次或點擊「提示首尾字母」。`;
+        }
+      });
+
+      // Bank search
+      document.getElementById('bank-search').addEventListener('input', renderBankTable);
+
+      // Modals
+      document.getElementById('btn-open-import').addEventListener('click', () => {
+        document.getElementById('add-date').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('modal-import').classList.remove('hidden');
+      });
+      document.getElementById('btn-open-deploy').addEventListener('click', () => {
+        document.getElementById('modal-deploy').classList.remove('hidden');
+      });
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById(btn.getAttribute('data-close-modal')).classList.add('hidden');
+        });
+      });
+
+      // Import modal tabs
+      document.getElementById('tab-import-json').addEventListener('click', () => {
+        document.getElementById('panel-import-json').classList.remove('hidden');
+        document.getElementById('panel-import-single').classList.add('hidden');
+        document.getElementById('tab-import-json').className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-ink shadow-sm';
+        document.getElementById('tab-import-single').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink';
+      });
+      document.getElementById('tab-import-single').addEventListener('click', () => {
+        document.getElementById('panel-import-json').classList.add('hidden');
+        document.getElementById('panel-import-single').classList.remove('hidden');
+        document.getElementById('tab-import-single').className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-ink shadow-sm';
+        document.getElementById('tab-import-json').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink';
+      });
+
+      // Copy JSON template
+      document.getElementById('btn-copy-json-template').addEventListener('click', () => {
+        const sample = JSON.stringify([{
+          date: new Date().toISOString().slice(0, 10),
+          term: 'yield curve',
+          pos: 'n. phr.',
+          category: '總體經濟與貨幣政策',
+          zh: '殖利率曲線',
+          synonyms: 'term structure of interest rates',
+          collocation: 'inverted yield curve',
+          example: 'An inverted yield curve is often viewed as a recession warning.',
+          exampleZh: '倒掛的殖利率曲線常被視為經濟衰退警訊。'
+        }], null, 2);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(sample).then(() => showToast('已複製 JSON 範例格式')).catch(() => {
+            document.getElementById('input-json-batch').value = sample;
+            showToast('已將範例填入輸入框');
+          });
+        } else {
+          document.getElementById('input-json-batch').value = sample;
+          showToast('已將範例填入輸入框');
+        }
+      });
+
+      // Batch JSON import submit
+      document.getElementById('btn-submit-json-batch').addEventListener('click', () => {
+        const raw = document.getElementById('input-json-batch').value.trim();
+        if (!raw) {
+          showToast('請先貼上 JSON 內容');
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          const arr = Array.isArray(parsed) ? parsed : [parsed];
+          const existingTerms = new Set(state.words.map(w => w.term.toLowerCase()));
+          let added = 0;
+          const today = new Date().toISOString().slice(0, 10);
+
+          arr.forEach((item, i) => {
+            if (!item || !item.term || !item.zh) return;
+            if (existingTerms.has(String(item.term).trim().toLowerCase())) return;
+            const id = 'w-' + Date.now() + '-' + i;
+            state.words.unshift({
+              id,
+              date: item.date || today,
+              category: item.category || '每日精選單字',
+              term: String(item.term).trim(),
+              pos: item.pos || 'n./v.',
+              zh: String(item.zh).trim(),
+              synonyms: item.synonyms || '',
+              collocation: item.collocation || '',
+              example: item.example || '',
+              exampleZh: item.exampleZh || ''
+            });
+            state.progress[id] = { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+            existingTerms.add(String(item.term).trim().toLowerCase());
+            added++;
+          });
+
+          saveState();
+          refreshAllViews();
+          document.getElementById('input-json-batch').value = '';
+          document.getElementById('modal-import').classList.add('hidden');
+          showToast(`成功匯入 ${added} 個新單字`);
+        } catch (e) {
+          showToast('JSON 格式有誤，請檢查括號與引號');
+        }
+      });
+
+      // Single word submit
+      document.getElementById('panel-import-single').addEventListener('submit', e => {
+        e.preventDefault();
+        const term = document.getElementById('add-term').value.trim();
+        const pos = document.getElementById('add-pos').value.trim();
+        const zh = document.getElementById('add-zh').value.trim();
+        if (!term || !zh) return;
+
+        const id = 'w-' + Date.now();
+        state.words.unshift({
+          id,
+          date: document.getElementById('add-date').value || new Date().toISOString().slice(0, 10),
+          category: document.getElementById('add-category').value.trim() || '每日精選單字',
+          term,
+          pos: pos || 'n.',
+          zh,
+          synonyms: document.getElementById('add-synonyms').value.trim(),
+          collocation: document.getElementById('add-collocation').value.trim(),
+          example: document.getElementById('add-example').value.trim(),
+          exampleZh: document.getElementById('add-example-zh').value.trim()
+        });
+        state.progress[id] = { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+        saveState();
+        refreshAllViews();
+        e.target.reset();
+        document.getElementById('modal-import').classList.add('hidden');
+        showToast(`已新增單字：${term}`);
+      });
+
+      // Backup Export
+      document.getElementById('btn-export-backup').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify({
+          words: state.words,
+          progress: state.progress,
+          quizStats: state.quizStats,
+          exportedAt: new Date().toISOString()
+        }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `finvocab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('已匯出 JSON 備份檔');
+      });
+
+      // Backup Restore
+      document.getElementById('input-restore-backup').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!Array.isArray(parsed.words)) throw new Error('invalid');
+            state.words = parsed.words;
+            state.progress = parsed.progress || {};
+            state.quizStats = parsed.quizStats || { total: 0, correct: 0 };
+            saveState();
+            refreshAllViews();
+            document.getElementById('modal-deploy').classList.add('hidden');
+            showToast(`已還原 ${state.words.length} 筆單字與進度`);
+          } catch (err) {
+            showToast('備份檔格式錯誤，無法還原');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
+
+
+    // ==================== GOOGLE SHEETS AUTO-SYNC ====================
+    function extractSheetId(input) {
+      const trimmed = (input || '').trim();
+      const match = trimmed.match(/\/d\/([a-zA-Z0-9-_]+)/);
+      return match ? match[1] : trimmed;
+    }
+
+    function normalizeGvizDate(cell) {
+      if (!cell) return new Date().toISOString().slice(0, 10);
+      if (cell.f && /^\d{4}-\d{2}-\d{2}$/.test(cell.f.trim())) return cell.f.trim();
+      const v = String(cell.v ?? '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      const m = v.match(/^Date\((\d+),(\d+),(\d+)\)$/);
+      if (m) {
+        const y = m[1];
+        const mo = String(Number(m[2]) + 1).padStart(2, '0');
+        const d = String(Number(m[3])).padStart(2, '0');
+        return `${y}-${mo}-${d}`;
+      }
+      return cell.f ? String(cell.f).trim() : (v || new Date().toISOString().slice(0, 10));
+    }
+
+    function parseGvizResponse(text) {
+      const start = text.indexOf('{');
+      const end = text.lastIndexOf('}');
+      if (start === -1 || end === -1) throw new Error('Invalid GViz response');
+      const json = JSON.parse(text.slice(start, end + 1));
+      const table = json.table;
+      if (!table || !Array.isArray(table.rows)) throw new Error('Missing table');
+
+      let headers = (table.cols || []).map(c => String(c.label || '').trim());
+      let rows = table.rows;
+
+      // If column labels are empty, treat first row as headers
+      if (headers.every(h => !h) && rows.length > 0) {
+        headers = (rows[0].c || []).map(c => String(c?.v ?? '').trim());
+        rows = rows.slice(1);
+      }
+
+      const idxOf = name => headers.findIndex(h => h.toLowerCase() === name.toLowerCase());
+      const iId = idxOf('id');
+      const iDate = idxOf('date');
+      const iCat = idxOf('category');
+      const iTerm = idxOf('term');
+      const iPos = idxOf('pos');
+      const iZh = idxOf('zh');
+      const iSyn = idxOf('synonyms');
+      const iCol = idxOf('collocation');
+      const iEx = idxOf('example');
+      const iExZh = idxOf('exampleZh');
+
+      if (iTerm === -1 || iZh === -1) throw new Error('Missing required columns (term, zh)');
+
+      const val = (cells, idx) => (idx >= 0 && cells[idx] && cells[idx].v != null) ? String(cells[idx].v).trim() : '';
+
+      const parsed = [];
+      rows.forEach((row, rIdx) => {
+        const cells = row.c || [];
+        const term = val(cells, iTerm);
+        const zh = val(cells, iZh);
+        if (!term || !zh) return;
+        const dateStr = iDate >= 0 ? normalizeGvizDate(cells[iDate]) : new Date().toISOString().slice(0, 10);
+        const rawId = val(cells, iId);
+        parsed.push({
+          id: rawId || `w-sheet-${rIdx + 1}-${term.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          date: dateStr,
+          category: val(cells, iCat) || '每日精選單字',
+          term,
+          pos: val(cells, iPos) || 'n.',
+          zh,
+          synonyms: val(cells, iSyn),
+          collocation: val(cells, iCol),
+          example: val(cells, iEx),
+          exampleZh: val(cells, iExZh)
+        });
+      });
+      return parsed;
+    }
+
+    function updateSyncUI(statusText, isSpinning = false) {
+      const label = document.getElementById('sync-status-text');
+      const icon = document.getElementById('sync-icon');
+      const modalMeta = document.getElementById('modal-sync-meta');
+      const sheetInput = document.getElementById('input-sheet-id');
+      const sheetLink = document.getElementById('link-open-sheet');
+
+      if (label) label.textContent = statusText;
+      if (icon) icon.classList.toggle('animate-spin', isSpinning);
+      if (sheetInput && document.activeElement !== sheetInput) sheetInput.value = state.sheetId || DEFAULT_SHEET_ID;
+      if (sheetLink) sheetLink.href = `https://docs.google.com/spreadsheets/d/${state.sheetId || DEFAULT_SHEET_ID}/edit`;
+      if (modalMeta) {
+        modalMeta.textContent = state.lastSyncedAt
+          ? `上次同步：${new Date(state.lastSyncedAt).toLocaleString('zh-TW', { hour12: false })}`
+          : '尚未從試算表同步';
+      }
+    }
+
+    async function syncFromGoogleSheet(manual = false) {
+      const sid = extractSheetId(state.sheetId || DEFAULT_SHEET_ID);
+      if (!sid) return;
+      updateSyncUI('同步中...', true);
+      const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sid)}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(DEFAULT_SHEET_NAME)}`;
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        const remoteWords = parseGvizResponse(text);
+        if (remoteWords.length === 0) throw new Error('試算表目前無單字資料');
+
+        // Merge: preserve local progress & locally added words not in sheet, update/add sheet words
+        const byTerm = new Map();
+        state.words.forEach(w => byTerm.set(w.term.toLowerCase(), w));
+
+        let addedCount = 0;
+        remoteWords.forEach(rw => {
+          const key = rw.term.toLowerCase();
+          const existing = byTerm.get(key);
+          if (existing) {
+            // Keep existing id so localStorage progress stays intact, refresh fields from sheet
+            const merged = { ...rw, id: existing.id };
+            byTerm.set(key, merged);
+          } else {
+            byTerm.set(key, rw);
+            if (!state.progress[rw.id]) {
+              state.progress[rw.id] = { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+            }
+            addedCount++;
+          }
+        });
+
+        // Order: newest dates first, preserving sheet order within each date
+        state.words = Array.from(byTerm.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        state.lastSyncedAt = new Date().toISOString();
+        saveState();
+        refreshAllViews();
+        updateSyncUI(`已同步 (${state.words.length})`, false);
+        if (manual) {
+          showToast(addedCount > 0 ? `同步完成，新增 ${addedCount} 個單字` : `已與試算表同步（共 ${state.words.length} 筆）`);
+        }
+      } catch (e) {
+        updateSyncUI('離線模式', false);
+        if (manual) {
+          showToast('無法連線至試算表，目前使用本機單字庫');
+        }
+      }
+    }
+
+    // Wire sync controls
+    document.getElementById('btn-sync-sheet').addEventListener('click', () => syncFromGoogleSheet(true));
+    document.getElementById('btn-save-sheet-id').addEventListener('click', () => {
+      const nextId = extractSheetId(document.getElementById('input-sheet-id').value);
+      if (!nextId) { showToast('請輸入有效的 Google 試算表 ID 或網址'); return; }
+      state.sheetId = nextId;
+      saveState();
+      syncFromGoogleSheet(true);
+    });
+
+    // Boot
+    loadState();
+    initEvents();
+    refreshAllViews();
+    updateSyncUI('雲端同步', false);
+    syncFromGoogleSheet(false);
+  </script>
+</body>
+</html>
