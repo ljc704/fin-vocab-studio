@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "FinVocab Studio — 財經與多益每日單字系統",
+  "short_name": "FinVocab",
+  "description": "財經英文與多益單字學習、複習與測驗工具",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#F8F7F4",
+  "theme_color": "#0F2942",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
