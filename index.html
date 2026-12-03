@@ -1023,6 +1023,7 @@
         // 將本次新增的測驗次數歸到本裝置，避免多裝置同步時重複加總。
         const deltaTotal = Math.max(0, (state.quizStats.total || 0) - (lastObservedQuizStats.total || 0));
         const deltaCorrect = Math.max(0, (state.quizStats.correct || 0) - (lastObservedQuizStats.correct || 0));
+        state.quizStatsByDevice = state.quizStatsByDevice || {};
         const deviceId = getSharedDeviceId();
         const ownStats = state.quizStatsByDevice[deviceId] || { total: 0, correct: 0 };
         state.quizStatsByDevice[deviceId] = {
@@ -2082,6 +2083,7 @@
           words: state.words,
           progress: state.progress,
           quizStats: state.quizStats,
+          quizStatsByDevice: state.quizStatsByDevice,
           exportedAt: new Date().toISOString()
         }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2107,6 +2109,12 @@
             state.words = parsed.words;
             state.progress = parsed.progress || {};
             state.quizStats = parsed.quizStats || { total: 0, correct: 0 };
+            state.quizStatsByDevice = parsed.quizStatsByDevice || {};
+            const restoreDeviceId = getSharedDeviceId();
+            if (!Object.keys(state.quizStatsByDevice).length && (state.quizStats.total || state.quizStats.correct)) {
+              state.quizStatsByDevice[restoreDeviceId] = { ...state.quizStats };
+            }
+            lastObservedQuizStats = { ...state.quizStats };
             saveState();
             refreshAllViews();
             document.getElementById('modal-deploy').classList.add('hidden');
