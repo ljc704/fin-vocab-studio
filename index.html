@@ -2105,6 +2105,7 @@
     else syncFromGoogleSheet(false);
     window.addEventListener('focus',()=>{if(githubSyncReady)syncGitHubData(false);});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&githubSyncReady)syncGitHubData(false);});
+    setInterval(()=>{if(document.visibilityState==='visible'&&githubSyncReady)syncGitHubData(false);},45000);
   </script>
 
 <script>
