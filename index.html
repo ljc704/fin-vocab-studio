@@ -94,6 +94,16 @@
       background-color: #FFF1F2;
     }
   </style>
+
+  <meta name="theme-color" content="#0F2942" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FinVocab" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+
 </head>
 <body class="min-h-screen flex flex-col">
   <!-- Header -->
@@ -110,6 +120,11 @@
       </div>
 
       <div class="flex items-center gap-2">
+        
+        <button id="btn-install-app" type="button" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-100 text-ink text-xs font-semibold hover:bg-amber-200 transition" title="將 FinVocab 安裝到手機">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
+          <span>安裝 App</span>
+        </button>
         <button id="btn-sync-sheet" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-slate-50 text-ink text-xs font-medium hover:bg-slate-100 transition" title="從 Google 試算表同步最新單字">
           <svg id="sync-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="sync-status-text">雲端同步</span>
@@ -2055,5 +2070,37 @@
     updateSyncUI('雲端同步', false);
     syncFromGoogleSheet(false);
   </script>
+
+<script>
+  // PWA 安裝：Chrome 支援時顯示安裝按鈕
+  let deferredInstallPrompt = null;
+  const installAppButton = document.getElementById('btn-install-app');
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installAppButton) installAppButton.classList.remove('hidden');
+  });
+  if (installAppButton) {
+    installAppButton.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installAppButton.classList.add('hidden');
+    });
+  }
+  window.addEventListener('appinstalled', () => {
+    if (installAppButton) installAppButton.classList.add('hidden');
+    deferredInstallPrompt = null;
+  });
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch((error) => {
+        console.warn('PWA service worker registration failed:', error);
+      });
+    });
+  }
+</script>
+
 </body>
 </html>
