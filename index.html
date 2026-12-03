@@ -1062,7 +1062,7 @@
 
     function getSharedCloudBaseUrl() {
       try {
-        return (localStorage.getItem(SHARED_CLOUD_URL_KEY) || '').trim().replace(/\\/+$/, '');
+        return (localStorage.getItem(SHARED_CLOUD_URL_KEY) || '').trim().replace(/\/+$/, '');
       } catch (e) {
         return '';
       }
@@ -1083,17 +1083,22 @@
     }
 
     function mergeSharedProgress(target, incoming) {
-      const rank = { due: 0, learning: 1, mastered: 2 };
       Object.entries(incoming || {}).forEach(([id, item]) => {
         if (!item || typeof item !== 'object') return;
-        const current = target[id] || { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+        const current = target[id];
+        if (!current) {
+          target[id] = { ...item };
+          return;
+        }
+        const currentReviews = Number(current.reviews) || 0;
+        const incomingReviews = Number(item.reviews) || 0;
         const currentTime = Date.parse(current.nextReview || '') || 0;
         const incomingTime = Date.parse(item.nextReview || '') || 0;
-        target[id] = {
-          status: (rank[item.status] ?? 0) > (rank[current.status] ?? 0) ? item.status : current.status,
-          nextReview: incomingTime > currentTime ? item.nextReview : current.nextReview,
-          reviews: Math.max(Number(current.reviews) || 0, Number(item.reviews) || 0)
-        };
+        // reviews 較多代表較新的複習狀態；次數相同時以較新的排程時間為準。
+        target[id] = incomingReviews > currentReviews ||
+          (incomingReviews === currentReviews && incomingTime > currentTime)
+          ? { ...item }
+          : { ...current };
       });
       return target;
     }
@@ -2267,7 +2272,7 @@
     document.getElementById('btn-save-cloud-url').addEventListener('click', () => {
       const input = document.getElementById('input-cloud-db-url');
       const value = (input.value || '').trim().replace(/\\/+$/, '');
-      if (!/^https:\\/\\//i.test(value) || !/firebaseio\\.com|firebasedatabase\\.app/i.test(value)) {
+      if (!/^https:\/\//i.test(value) || !/firebaseio\.com|firebasedatabase\.app/i.test(value)) {
         showToast('請輸入有效的 Firebase Realtime Database HTTPS 網址');
         return;
       }
@@ -2297,6 +2302,16 @@
       sharedCloudReady = true;
       syncSharedCloud(false);
     });
+    // 已開啟中的其他裝置更新後，切回頁面或定期輪詢即可取得最新紀錄。
+    window.addEventListener('focus', () => {
+      if (sharedCloudReady) syncSharedCloud(false);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && sharedCloudReady) syncSharedCloud(false);
+    });
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && sharedCloudReady) syncSharedCloud(false);
+    }, 45000);
   </script>
 
 <script>
