@@ -611,19 +611,26 @@
         </div>
 
         <div class="space-y-2.5 pt-4 border-t border-line">
-          <h4 class="font-bold text-ink">2. 跨裝置共用學習紀錄</h4>
-          <p class="text-xs text-muted leading-relaxed">設定 Firebase Realtime Database 網址後，所有開啟此網站的裝置會共用同一份單字、複習進度與測驗統計，不需要登入。首次同步會合併目前裝置的本機資料。</p>
-          <div class="space-y-2">
-            <label for="input-cloud-db-url" class="block text-xs font-medium text-muted">Firebase Realtime Database 網址</label>
-            <input id="input-cloud-db-url" type="url" class="w-full font-mono text-xs border border-line rounded-lg px-3 py-2 text-ink" placeholder="https://你的專案-default-rtdb.firebaseio.com" />
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="btn-save-cloud-url" type="button" class="px-3.5 py-2 rounded-lg bg-ink text-white text-xs font-medium hover:bg-slate-800 transition">儲存並開始同步</button>
-              <button id="btn-sync-shared-now" type="button" class="px-3.5 py-2 rounded-lg border border-line bg-white text-ink text-xs font-medium hover:bg-slate-50 transition">立即同步</button>
-              <span id="shared-cloud-status" class="text-xs text-muted">尚未設定共用雲端</span>
-            </div>
+          <h4 class="font-bold text-ink">2. GitHub 私人雲端學習紀錄</h4>
+          <p class="text-xs text-muted leading-relaxed">單字、複習進度與測驗統計會同步到你的 Private Repository：<code>ljc704/fin-vocab-data</code>。每台裝置首次授權一次，之後自動同步。</p>
+          <label for="input-github-token" class="block text-xs font-medium text-muted">Fine-grained Personal Access Token</label>
+          <input id="input-github-token" type="password" autocomplete="off" class="w-full font-mono text-xs border border-line rounded-lg px-3 py-2 text-ink" placeholder="github_pat_..." />
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-save-github-token" type="button" class="px-3.5 py-2 rounded-lg bg-ink text-white text-xs font-medium">儲存授權並同步</button>
+            <button id="btn-sync-github-now" type="button" class="px-3.5 py-2 rounded-lg border border-line bg-white text-ink text-xs font-medium">立即同步</button>
+            <button id="btn-clear-github-token" type="button" class="px-3.5 py-2 rounded-lg border border-line bg-white text-rose-700 text-xs font-medium">清除本機授權</button>
+            <span id="shared-cloud-status" class="text-xs text-muted">尚未授權 GitHub</span>
           </div>
-          <p class="text-xs text-rose-700 leading-relaxed">重要：此方案不登入且使用公開讀寫規則。任何知道網站及資料庫網址的人，都可能讀取、修改或刪除共用紀錄。請勿放入姓名、聯絡方式或其他敏感資料。</p>
-          <p class="text-xs text-muted">Firebase 建立與規則設定步驟請參閱專案內的 <code class="px-1 py-0.5 bg-slate-100 rounded">FIREBASE_SETUP.md</code>。</p>
+          <div class="rounded-lg bg-slate-50 border border-line p-3 space-y-2">
+            <p class="text-xs font-semibold text-ink">Token 建立方式</p>
+            <ol class="list-decimal list-inside space-y-1 text-xs text-slate-700 leading-relaxed">
+              <li>開啟 <a class="text-accent underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub Fine-grained tokens</a>。</li>
+              <li>Repository access 選「Only select repositories」，只勾選 <code>fin-vocab-data</code>。</li>
+              <li>Repository permissions 將「Contents」設為「Read and write」；Metadata 保持預設唯讀。</li>
+              <li>建立 Token，複製後貼到上方欄位。不要把 Token 傳給任何人。</li>
+            </ol>
+          </div>
+          <p class="text-xs text-rose-700 leading-relaxed">Token 會保存在這台裝置的瀏覽器 localStorage，讓下次不用重新授權。能操作此裝置的人，或利用網站跨站腳本漏洞的程式，可能取得 Token。請設定到期日、只授權此私人資料庫，勿在公用裝置使用；遺失裝置時請到 GitHub 撤銷 Token。</p>
         </div>
 
         <div class="space-y-2.5 pt-4 border-t border-line">
@@ -954,262 +961,55 @@
     const DEFAULT_SHEET_ID = '1DnJ-P6uj0i-Stxk_v8hJwD9tFJQyzRzlr_lbaxlMfDs';
     const DEFAULT_SHEET_NAME = 'Words';
 
-    const SHARED_CLOUD_URL_KEY = 'finvocab_shared_cloud_url_v1';
-    const SHARED_DEVICE_ID_KEY = 'finvocab_shared_device_id_v1';
-    let sharedCloudReady = false;
-    let sharedCloudTimer = null;
-    let sharedCloudBusy = false;
-    let sharedCloudAgain = false;
-    let lastObservedQuizStats = { total: 0, correct: 0 };
-
-    let state = {
-      words: [],
-      progress: {}, // id -> { status: 'due'|'learning'|'mastered', nextReview: ISOString, reviews: number }
-      quizStats: { total: 0, correct: 0 },
-      quizStatsByDevice: {},
-      sheetId: DEFAULT_SHEET_ID,
-      lastSyncedAt: null,
-      activeTab: 'flashcards',
-      filters: { date: 'all', category: 'all', status: 'all' },
-      speech: { rate: 1.0, lang: 'en-US' },
-      fc: { deckIds: [], index: 0, flipped: false },
-      cloze: { questions: [], index: 0, score: 0, answered: false },
-      match: { mode: 'zh', pairs: [], selectedLeft: null, selectedRight: null, matchedIds: new Set(), mistakes: 0, startTime: 0, timerHandle: null },
-      dict: { deckIds: [], index: 0, hintLevel: 0 }
-    };
-
-    function loadState() {
-      let saved = null;
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) saved = JSON.parse(raw);
-      } catch (e) {
-        saved = null;
-      }
-
-      if (saved && Array.isArray(saved.words) && saved.words.length > 0) {
-        state.words = saved.words;
-        state.progress = saved.progress || {};
-        state.quizStats = saved.quizStats || { total: 0, correct: 0 };
-        state.quizStatsByDevice = saved.quizStatsByDevice || {};
-        state.sheetId = saved.sheetId || DEFAULT_SHEET_ID;
-        state.lastSyncedAt = saved.lastSyncedAt || null;
-      } else {
-        state.words = INITIAL_WORDS.map(w => ({ ...w }));
-        state.progress = {};
-        state.quizStats = { total: 0, correct: 0 };
-        state.quizStatsByDevice = {};
-        state.sheetId = DEFAULT_SHEET_ID;
-        state.lastSyncedAt = null;
-      }
-
-      // 舊版本機測驗統計遷移到目前裝置，避免升級後遺失。
-      const deviceId = getSharedDeviceId();
-      if (!Object.keys(state.quizStatsByDevice).length && (state.quizStats.total || state.quizStats.correct)) {
-        state.quizStatsByDevice[deviceId] = { ...state.quizStats };
-      }
-      lastObservedQuizStats = { ...state.quizStats };
-
-      // Ensure every word has progress entry
-      state.words.forEach(w => {
-        if (!state.progress[w.id]) {
-          state.progress[w.id] = { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+    const GITHUB_TOKEN_KEY='finvocab_github_token_v1', GITHUB_REPO='ljc704/fin-vocab-data', GITHUB_FILE='finvocab-progress.json';
+    const SHARED_DEVICE_ID_KEY='finvocab_shared_device_id_v1';
+    let githubSyncReady=false,githubSyncTimer=null,githubSyncBusy=false,githubSyncAgain=false;
+    let lastObservedQuizStats={total:0,correct:0};
+    let state={words:[],progress:{},quizStats:{total:0,correct:0},quizStatsByDevice:{},sheetId:DEFAULT_SHEET_ID,lastSyncedAt:null,activeTab:'flashcards',filters:{date:'all',category:'all',status:'all'},speech:{rate:1,lang:'en-US'},fc:{deckIds:[],index:0,flipped:false},cloze:{questions:[],index:0,score:0,answered:false},match:{mode:'zh',pairs:[],selectedLeft:null,selectedRight:null,matchedIds:new Set(),mistakes:0,startTime:0,timerHandle:null},dict:{deckIds:[],index:0,hintLevel:0}};
+    function loadState(){
+      let saved=null;try{const raw=localStorage.getItem(STORAGE_KEY);if(raw)saved=JSON.parse(raw);}catch(e){}
+      if(saved&&Array.isArray(saved.words)&&saved.words.length){state.words=saved.words;state.progress=saved.progress||{};state.quizStats=saved.quizStats||{total:0,correct:0};state.quizStatsByDevice=saved.quizStatsByDevice||{};state.sheetId=saved.sheetId||DEFAULT_SHEET_ID;state.lastSyncedAt=saved.lastSyncedAt||null;}
+      else{state.words=INITIAL_WORDS.map(w=>({...w}));state.progress={};state.quizStats={total:0,correct:0};state.quizStatsByDevice={};state.sheetId=DEFAULT_SHEET_ID;state.lastSyncedAt=null;}
+      const id=getSharedDeviceId();if(!Object.keys(state.quizStatsByDevice).length&&(state.quizStats.total||state.quizStats.correct))state.quizStatsByDevice[id]={...state.quizStats};
+      lastObservedQuizStats={...state.quizStats};state.words.forEach(w=>{if(!state.progress[w.id])state.progress[w.id]={status:'due',nextReview:new Date().toISOString(),reviews:0};});
+    }
+    function saveState(){
+      try{const dt=Math.max(0,(state.quizStats.total||0)-(lastObservedQuizStats.total||0)),dc=Math.max(0,(state.quizStats.correct||0)-(lastObservedQuizStats.correct||0));state.quizStatsByDevice=state.quizStatsByDevice||{};const id=getSharedDeviceId(),own=state.quizStatsByDevice[id]||{total:0,correct:0};state.quizStatsByDevice[id]={total:own.total+dt,correct:own.correct+dc};lastObservedQuizStats={...state.quizStats};localStorage.setItem(STORAGE_KEY,JSON.stringify({words:state.words,progress:state.progress,quizStats:state.quizStats,quizStatsByDevice:state.quizStatsByDevice,sheetId:state.sheetId,lastSyncedAt:state.lastSyncedAt}));}catch(e){}
+      if(githubSyncReady)scheduleGitHubSync();
+    }
+    function getSharedDeviceId(){try{let id=localStorage.getItem(SHARED_DEVICE_ID_KEY);if(!id){id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'device-'+Date.now()+'-'+Math.random().toString(36).slice(2);localStorage.setItem(SHARED_DEVICE_ID_KEY,id);}return id;}catch(e){return 'session-'+Math.random().toString(36).slice(2);}}
+    function getGitHubToken(){try{return(localStorage.getItem(GITHUB_TOKEN_KEY)||'').trim();}catch(e){return '';}}
+    function setGitHubStatus(msg,busy=false){const el=document.getElementById('shared-cloud-status');if(el){el.textContent=msg;el.className=busy?'text-xs text-blue-700':'text-xs text-muted';}}
+    function scheduleGitHubSync(){if(!githubSyncReady||!getGitHubToken())return;clearTimeout(githubSyncTimer);githubSyncTimer=setTimeout(()=>syncGitHubData(false),1200);}
+    function mergeSharedProgress(target,incoming){Object.entries(incoming||{}).forEach(([id,item])=>{if(!item||typeof item!=='object')return;const cur=target[id];if(!cur){target[id]={...item};return;}const cr=Number(cur.reviews)||0,ir=Number(item.reviews)||0,ct=Date.parse(cur.nextReview||'')||0,it=Date.parse(item.nextReview||'')||0;target[id]=ir>cr||(ir===cr&&it>ct)?{...item}:{...cur};});return target;}
+    function mergeSharedWords(target,incoming){const map=new Map((target||[]).map(w=>[w.id,w]));(incoming||[]).forEach(w=>{if(w&&w.id)map.set(w.id,{...(map.get(w.id)||{}),...w});});return Array.from(map.values());}
+    function recalculateQuizStats(){state.quizStats=Object.values(state.quizStatsByDevice||{}).reduce((sum,x)=>({total:sum.total+(Number(x.total)||0),correct:sum.correct+(Number(x.correct)||0)}),{total:0,correct:0});lastObservedQuizStats={...state.quizStats};}
+    function decodeGitHubContent(encoded){const bin=atob((encoded||'').replace(/\\n/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
+    function encodeGitHubContent(value){const bytes=new TextEncoder().encode(value);let bin='';bytes.forEach(x=>bin+=String.fromCharCode(x));return btoa(bin);}
+    async function readGitHubSnapshot(){
+      const url='https://api.github.com/repos/'+GITHUB_REPO+'/contents/'+GITHUB_FILE;
+      const res=await fetch(url,{headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getGitHubToken(),'X-GitHub-Api-Version':'2022-11-28'},cache:'no-store'});
+      if(res.status===404)return{snapshot:null,sha:null};if(!res.ok){let m='';try{m=(await res.json()).message||'';}catch(e){}throw new Error('讀取 GitHub 失敗（'+res.status+'）'+m);}
+      const file=await res.json();return{snapshot:JSON.parse(decodeGitHubContent(file.content)),sha:file.sha};
+    }
+    function mergeGitHubSnapshot(remote){if(!remote||typeof remote!=='object')return;state.words=mergeSharedWords(remote.words||[],state.words);state.progress=mergeSharedProgress({...remote.progress},state.progress);state.quizStatsByDevice=state.quizStatsByDevice||{};Object.entries(remote.quizStatsByDevice||{}).forEach(([id,x])=>{const old=state.quizStatsByDevice[id]||{total:0,correct:0};state.quizStatsByDevice[id]={total:Math.max(Number(old.total)||0,Number(x.total)||0),correct:Math.max(Number(old.correct)||0,Number(x.correct)||0)};});recalculateQuizStats();}
+    async function syncGitHubData(manual=false){
+      if(!getGitHubToken()){setGitHubStatus('尚未授權 GitHub');if(manual)showToast('請先設定 GitHub Token');return;}if(githubSyncBusy){githubSyncAgain=true;return;}
+      githubSyncBusy=true;setGitHubStatus('正在與 GitHub 同步…',true);
+      try{
+        const ownId=getSharedDeviceId();let done=false;
+        for(let attempt=0;attempt<2&&!done;attempt++){
+          const remote=await readGitHubSnapshot();mergeGitHubSnapshot(remote.snapshot);if(!state.quizStatsByDevice[ownId])state.quizStatsByDevice[ownId]={total:0,correct:0};recalculateQuizStats();
+          const snapshot={schemaVersion:2,updatedAt:new Date().toISOString(),words:state.words,progress:state.progress,quizStatsByDevice:state.quizStatsByDevice};
+          const body={message:'Update FinVocab learning progress',content:encodeGitHubContent(JSON.stringify(snapshot,null,2)),...(remote.sha?{sha:remote.sha}:{}),branch:'main'};
+          const res=await fetch('https://api.github.com/repos/'+GITHUB_REPO+'/contents/'+GITHUB_FILE,{method:'PUT',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+getGitHubToken(),'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:JSON.stringify(body)});
+          if(res.ok)done=true;else if((res.status===409||res.status===422)&&attempt===0)continue;else{let m='';try{m=(await res.json()).message||'';}catch(e){}throw new Error('寫入 GitHub 失敗（'+res.status+'）'+m);}
         }
-      });
-    }
-
-    function saveState() {
-      try {
-        // 將本次新增的測驗次數歸到本裝置，避免多裝置同步時重複加總。
-        const deltaTotal = Math.max(0, (state.quizStats.total || 0) - (lastObservedQuizStats.total || 0));
-        const deltaCorrect = Math.max(0, (state.quizStats.correct || 0) - (lastObservedQuizStats.correct || 0));
-        state.quizStatsByDevice = state.quizStatsByDevice || {};
-        const deviceId = getSharedDeviceId();
-        const ownStats = state.quizStatsByDevice[deviceId] || { total: 0, correct: 0 };
-        state.quizStatsByDevice[deviceId] = {
-          total: ownStats.total + deltaTotal,
-          correct: ownStats.correct + deltaCorrect
-        };
-        lastObservedQuizStats = { ...state.quizStats };
-
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          words: state.words,
-          progress: state.progress,
-          quizStats: state.quizStats,
-          quizStatsByDevice: state.quizStatsByDevice,
-          sheetId: state.sheetId,
-          lastSyncedAt: state.lastSyncedAt
-        }));
-      } catch (e) {
-        // Ignore storage quota or sandbox restrictions
-      }
-      if (sharedCloudReady) scheduleSharedCloudSync();
-    }
-
-    function getSharedDeviceId() {
-      try {
-        let id = localStorage.getItem(SHARED_DEVICE_ID_KEY);
-        if (!id) {
-          id = (window.crypto && crypto.randomUUID)
-            ? crypto.randomUUID()
-            : 'device-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-          localStorage.setItem(SHARED_DEVICE_ID_KEY, id);
-        }
-        return id;
-      } catch (e) {
-        return 'session-' + Math.random().toString(36).slice(2);
-      }
-    }
-
-    function getSharedCloudBaseUrl() {
-      try {
-        return (localStorage.getItem(SHARED_CLOUD_URL_KEY) || '').trim().replace(/\/+$/, '');
-      } catch (e) {
-        return '';
-      }
-    }
-
-    function setSharedCloudStatus(message, busy = false) {
-      const el = document.getElementById('shared-cloud-status');
-      if (el) {
-        el.textContent = message;
-        el.className = busy ? 'text-xs text-blue-700' : 'text-xs text-muted';
-      }
-    }
-
-    function scheduleSharedCloudSync() {
-      if (!sharedCloudReady || !getSharedCloudBaseUrl()) return;
-      clearTimeout(sharedCloudTimer);
-      sharedCloudTimer = setTimeout(() => syncSharedCloud(false), 900);
-    }
-
-    function mergeSharedProgress(target, incoming) {
-      Object.entries(incoming || {}).forEach(([id, item]) => {
-        if (!item || typeof item !== 'object') return;
-        const current = target[id];
-        if (!current) {
-          target[id] = { ...item };
-          return;
-        }
-        const currentReviews = Number(current.reviews) || 0;
-        const incomingReviews = Number(item.reviews) || 0;
-        const currentTime = Date.parse(current.nextReview || '') || 0;
-        const incomingTime = Date.parse(item.nextReview || '') || 0;
-        // reviews 較多代表較新的複習狀態；次數相同時以較新的排程時間為準。
-        target[id] = incomingReviews > currentReviews ||
-          (incomingReviews === currentReviews && incomingTime > currentTime)
-          ? { ...item }
-          : { ...current };
-      });
-      return target;
-    }
-
-    function mergeSharedWords(target, incoming) {
-      const byId = new Map((target || []).map(word => [word.id, word]));
-      (incoming || []).forEach(word => {
-        if (word && word.id) byId.set(word.id, { ...(byId.get(word.id) || {}), ...word });
-      });
-      return Array.from(byId.values());
-    }
-
-    function recalculateQuizStats() {
-      const totals = Object.values(state.quizStatsByDevice || {}).reduce((sum, item) => ({
-        total: sum.total + (Number(item.total) || 0),
-        correct: sum.correct + (Number(item.correct) || 0)
-      }), { total: 0, correct: 0 });
-      state.quizStats = totals;
-      lastObservedQuizStats = { ...totals };
-    }
-
-    async function syncSharedCloud(manual = false) {
-      const baseUrl = getSharedCloudBaseUrl();
-      if (!baseUrl) {
-        setSharedCloudStatus('尚未設定共用雲端');
-        if (manual) showToast('請先設定 Firebase Realtime Database 網址');
-        return;
-      }
-      if (sharedCloudBusy) {
-        sharedCloudAgain = true;
-        return;
-      }
-
-      sharedCloudBusy = true;
-      setSharedCloudStatus('同步中…', true);
-      try {
-        const rootUrl = baseUrl + '/finvocab/devices.json';
-        const response = await fetch(rootUrl, { cache: 'no-store' });
-        if (!response.ok) throw new Error('讀取失敗：HTTP ' + response.status);
-        const remoteDevices = await response.json() || {};
-
-        // 先合併其他裝置快照，再以目前裝置資料覆蓋同 ID 單字。
-        const snapshots = Object.entries(remoteDevices)
-          .filter(([, snapshot]) => snapshot && typeof snapshot === 'object')
-          .sort((a, b) => String(a[1].updatedAt || '').localeCompare(String(b[1].updatedAt || '')));
-
-        let mergedWords = [];
-        let mergedProgress = {};
-        snapshots.forEach(([, snapshot]) => {
-          mergedWords = mergeSharedWords(mergedWords, snapshot.words);
-          mergeSharedProgress(mergedProgress, snapshot.progress);
-          if (snapshot.deviceId && snapshot.quizStats) {
-            const old = state.quizStatsByDevice[snapshot.deviceId] || { total: 0, correct: 0 };
-            state.quizStatsByDevice[snapshot.deviceId] = {
-              total: Math.max(Number(old.total) || 0, Number(snapshot.quizStats.total) || 0),
-              correct: Math.max(Number(old.correct) || 0, Number(snapshot.quizStats.correct) || 0)
-            };
-          }
-        });
-
-        state.words = mergeSharedWords(mergedWords, state.words);
-        mergeSharedProgress(mergedProgress, state.progress);
-        state.progress = mergedProgress;
-
-        // 將舊本機統計與遠端各裝置統計合併，之後只上傳本裝置的計數。
-        const ownId = getSharedDeviceId();
-        if (!state.quizStatsByDevice[ownId]) {
-          state.quizStatsByDevice[ownId] = { total: 0, correct: 0 };
-        }
-        recalculateQuizStats();
-
-        const ownSnapshot = {
-          schemaVersion: 1,
-          deviceId: ownId,
-          updatedAt: new Date().toISOString(),
-          words: state.words,
-          progress: state.progress,
-          quizStats: state.quizStatsByDevice[ownId]
-        };
-        const writeResponse = await fetch(baseUrl + '/finvocab/devices/' + encodeURIComponent(ownId) + '.json', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(ownSnapshot)
-        });
-        if (!writeResponse.ok) throw new Error('寫入失敗：HTTP ' + writeResponse.status);
-
-        state.lastSyncedAt = new Date().toISOString();
-        // 不觸發排程，避免同步完成後立即再次寫入。
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          words: state.words,
-          progress: state.progress,
-          quizStats: state.quizStats,
-          quizStatsByDevice: state.quizStatsByDevice,
-          sheetId: state.sheetId,
-          lastSyncedAt: state.lastSyncedAt
-        }));
-        refreshAllViews();
-        setSharedCloudStatus('已同步 ' + new Date(state.lastSyncedAt).toLocaleTimeString('zh-TW', { hour12: false }));
-        if (manual) showToast('共用學習紀錄同步完成');
-      } catch (error) {
-        console.error('Shared cloud sync failed:', error);
-        setSharedCloudStatus('同步失敗，仍保留本機資料');
-        if (manual) showToast('共用雲端同步失敗，請檢查網址與 Firebase 規則');
-      } finally {
-        sharedCloudBusy = false;
-        if (sharedCloudAgain) {
-          sharedCloudAgain = false;
-          scheduleSharedCloudSync();
-        }
-      }
+        if(!done)throw new Error('資料同步衝突，請再按一次同步');state.lastSyncedAt=new Date().toISOString();
+        localStorage.setItem(STORAGE_KEY,JSON.stringify({words:state.words,progress:state.progress,quizStats:state.quizStats,quizStatsByDevice:state.quizStatsByDevice,sheetId:state.sheetId,lastSyncedAt:state.lastSyncedAt}));
+        refreshAllViews();setGitHubStatus('已同步 '+new Date(state.lastSyncedAt).toLocaleTimeString('zh-TW',{hour12:false}));if(manual)showToast('GitHub 學習紀錄同步完成');
+      }catch(err){console.error('GitHub sync failed:',err);setGitHubStatus('同步失敗：'+err.message);if(manual)showToast(err.message||'GitHub 同步失敗，資料仍保留在本機');}
+      finally{githubSyncBusy=false;if(githubSyncAgain){githubSyncAgain=false;scheduleGitHubSync();}}
     }
 
     function showToast(msg) {
@@ -1956,8 +1756,8 @@
       });
       document.getElementById('btn-open-deploy').addEventListener('click', () => {
         document.getElementById('modal-deploy').classList.remove('hidden');
-        const cloudInput = document.getElementById('input-cloud-db-url');
-        if (cloudInput) cloudInput.value = getSharedCloudBaseUrl();
+        const tokenInput = document.getElementById('input-github-token');
+        if (tokenInput) tokenInput.value = getGitHubToken();
       });
       document.querySelectorAll('[data-close-modal]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -2276,19 +2076,17 @@
       }
     }
 
-    // Wire sync controls
-    document.getElementById('btn-save-cloud-url').addEventListener('click', () => {
-      const input = document.getElementById('input-cloud-db-url');
-      const value = (input.value || '').trim().replace(/\/+$/, '');
-      if (!/^https:\/\//i.test(value) || !/firebaseio\.com|firebasedatabase\.app/i.test(value)) {
-        showToast('請輸入有效的 Firebase Realtime Database HTTPS 網址');
-        return;
-      }
-      localStorage.setItem(SHARED_CLOUD_URL_KEY, value);
-      sharedCloudReady = true;
-      syncSharedCloud(true);
+    // GitHub 私人資料庫同步控制
+    document.getElementById('btn-save-github-token').addEventListener('click', async () => {
+      const token=(document.getElementById('input-github-token').value||'').trim();
+      if(!token.startsWith('github_pat_')){showToast('請輸入 GitHub Fine-grained Token（github_pat_ 開頭）');return;}
+      localStorage.setItem(GITHUB_TOKEN_KEY,token);githubSyncReady=true;await syncGitHubData(true);
     });
-    document.getElementById('btn-sync-shared-now').addEventListener('click', () => syncSharedCloud(true));
+    document.getElementById('btn-sync-github-now').addEventListener('click',()=>syncGitHubData(true));
+    document.getElementById('btn-clear-github-token').addEventListener('click',()=>{
+      localStorage.removeItem(GITHUB_TOKEN_KEY);document.getElementById('input-github-token').value='';
+      githubSyncReady=false;clearTimeout(githubSyncTimer);setGitHubStatus('已清除本機授權');showToast('已清除這台裝置的 GitHub 授權');
+    });
     document.getElementById('btn-sync-sheet').addEventListener('click', () => syncFromGoogleSheet(true));
     document.getElementById('btn-save-sheet-id').addEventListener('click', () => {
       const nextId = extractSheetId(document.getElementById('input-sheet-id').value);
@@ -2299,27 +2097,14 @@
     });
 
     // Boot
-    loadState();
-    initEvents();
-    refreshAllViews();
-    updateSyncUI('單字同步', false);
-    const cloudUrlInput = document.getElementById('input-cloud-db-url');
-    if (cloudUrlInput) cloudUrlInput.value = getSharedCloudBaseUrl();
-    setSharedCloudStatus(getSharedCloudBaseUrl() ? '等待同步…' : '尚未設定共用雲端');
-    syncFromGoogleSheet(false).finally(() => {
-      sharedCloudReady = true;
-      syncSharedCloud(false);
-    });
-    // 已開啟中的其他裝置更新後，切回頁面或定期輪詢即可取得最新紀錄。
-    window.addEventListener('focus', () => {
-      if (sharedCloudReady) syncSharedCloud(false);
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && sharedCloudReady) syncSharedCloud(false);
-    });
-    setInterval(() => {
-      if (document.visibilityState === 'visible' && sharedCloudReady) syncSharedCloud(false);
-    }, 45000);
+    loadState(); initEvents(); refreshAllViews(); updateSyncUI('單字同步',false);
+    const savedToken=getGitHubToken(),tokenInputOnBoot=document.getElementById('input-github-token');
+    if(tokenInputOnBoot)tokenInputOnBoot.value=savedToken;
+    setGitHubStatus(savedToken?'已保存授權，準備同步…':'尚未授權 GitHub');
+    if(savedToken){githubSyncReady=true;syncFromGoogleSheet(false).finally(()=>syncGitHubData(false));}
+    else syncFromGoogleSheet(false);
+    window.addEventListener('focus',()=>{if(githubSyncReady)syncGitHubData(false);});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&githubSyncReady)syncGitHubData(false);});
   </script>
 
 <script>
