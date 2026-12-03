@@ -127,7 +127,7 @@
         </button>
         <button id="btn-sync-sheet" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-slate-50 text-ink text-xs font-medium hover:bg-slate-100 transition" title="從 Google 試算表同步最新單字">
           <svg id="sync-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          <span id="sync-status-text">雲端同步</span>
+          <span id="sync-status-text">單字同步</span>
         </button>
         <button id="btn-open-import" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink text-white text-xs sm:text-sm font-medium hover:bg-slate-800 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
@@ -611,8 +611,24 @@
         </div>
 
         <div class="space-y-2.5 pt-4 border-t border-line">
-          <h4 class="font-bold text-ink">2. 本機進度備份與還原（JSON）</h4>
-          <p class="text-xs text-muted leading-relaxed">所有單字與間隔重複進度皆儲存在瀏覽器 localStorage。建議每週下載一次 JSON 備份，換手機或電腦也能完整還原。</p>
+          <h4 class="font-bold text-ink">2. 跨裝置共用學習紀錄</h4>
+          <p class="text-xs text-muted leading-relaxed">設定 Firebase Realtime Database 網址後，所有開啟此網站的裝置會共用同一份單字、複習進度與測驗統計，不需要登入。首次同步會合併目前裝置的本機資料。</p>
+          <div class="space-y-2">
+            <label for="input-cloud-db-url" class="block text-xs font-medium text-muted">Firebase Realtime Database 網址</label>
+            <input id="input-cloud-db-url" type="url" class="w-full font-mono text-xs border border-line rounded-lg px-3 py-2 text-ink" placeholder="https://你的專案-default-rtdb.firebaseio.com" />
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-save-cloud-url" type="button" class="px-3.5 py-2 rounded-lg bg-ink text-white text-xs font-medium hover:bg-slate-800 transition">儲存並開始同步</button>
+              <button id="btn-sync-shared-now" type="button" class="px-3.5 py-2 rounded-lg border border-line bg-white text-ink text-xs font-medium hover:bg-slate-50 transition">立即同步</button>
+              <span id="shared-cloud-status" class="text-xs text-muted">尚未設定共用雲端</span>
+            </div>
+          </div>
+          <p class="text-xs text-rose-700 leading-relaxed">重要：此方案不登入且使用公開讀寫規則。任何知道網站及資料庫網址的人，都可能讀取、修改或刪除共用紀錄。請勿放入姓名、聯絡方式或其他敏感資料。</p>
+          <p class="text-xs text-muted">Firebase 建立與規則設定步驟請參閱專案內的 <code class="px-1 py-0.5 bg-slate-100 rounded">FIREBASE_SETUP.md</code>。</p>
+        </div>
+
+        <div class="space-y-2.5 pt-4 border-t border-line">
+          <h4 class="font-bold text-ink">3. 本機進度備份與還原（JSON）</h4>
+          <p class="text-xs text-muted leading-relaxed">資料會同時保存在本機與共用雲端。仍建議定期下載 JSON 備份，作為額外保障。</p>
           <div class="flex flex-wrap gap-2">
             <button id="btn-export-backup" type="button" class="px-3.5 py-2 rounded-lg bg-ink text-white text-xs font-medium hover:bg-slate-800 transition">匯出完整 JSON 備份</button>
             <label class="px-3.5 py-2 rounded-lg border border-line bg-white text-ink text-xs font-medium hover:bg-slate-50 transition cursor-pointer">
@@ -623,7 +639,7 @@
         </div>
 
         <div class="space-y-2.5 pt-4 border-t border-line">
-          <h4 class="font-bold text-ink">3. 部署到 GitHub Pages（只需上傳這一次）</h4>
+          <h4 class="font-bold text-ink">4. 部署到 GitHub Pages（只需上傳這一次）</h4>
           <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 leading-relaxed">
             <li>在 GitHub 建立一個新的公開儲存庫（例如 <code class="px-1 py-0.5 bg-slate-100 rounded">fin-vocab-studio</code>）。</li>
             <li>將此檔案下載並重新命名為 <code class="px-1 py-0.5 bg-slate-100 rounded">index.html</code>，上傳至該儲存庫的 <code class="px-1 py-0.5 bg-slate-100 rounded">main</code> 分支根目錄。</li>
@@ -938,10 +954,19 @@
     const DEFAULT_SHEET_ID = '1DnJ-P6uj0i-Stxk_v8hJwD9tFJQyzRzlr_lbaxlMfDs';
     const DEFAULT_SHEET_NAME = 'Words';
 
+    const SHARED_CLOUD_URL_KEY = 'finvocab_shared_cloud_url_v1';
+    const SHARED_DEVICE_ID_KEY = 'finvocab_shared_device_id_v1';
+    let sharedCloudReady = false;
+    let sharedCloudTimer = null;
+    let sharedCloudBusy = false;
+    let sharedCloudAgain = false;
+    let lastObservedQuizStats = { total: 0, correct: 0 };
+
     let state = {
       words: [],
       progress: {}, // id -> { status: 'due'|'learning'|'mastered', nextReview: ISOString, reviews: number }
       quizStats: { total: 0, correct: 0 },
+      quizStatsByDevice: {},
       sheetId: DEFAULT_SHEET_ID,
       lastSyncedAt: null,
       activeTab: 'flashcards',
@@ -966,15 +991,24 @@
         state.words = saved.words;
         state.progress = saved.progress || {};
         state.quizStats = saved.quizStats || { total: 0, correct: 0 };
+        state.quizStatsByDevice = saved.quizStatsByDevice || {};
         state.sheetId = saved.sheetId || DEFAULT_SHEET_ID;
         state.lastSyncedAt = saved.lastSyncedAt || null;
       } else {
         state.words = INITIAL_WORDS.map(w => ({ ...w }));
         state.progress = {};
         state.quizStats = { total: 0, correct: 0 };
+        state.quizStatsByDevice = {};
         state.sheetId = DEFAULT_SHEET_ID;
         state.lastSyncedAt = null;
       }
+
+      // 舊版本機測驗統計遷移到目前裝置，避免升級後遺失。
+      const deviceId = getSharedDeviceId();
+      if (!Object.keys(state.quizStatsByDevice).length && (state.quizStats.total || state.quizStats.correct)) {
+        state.quizStatsByDevice[deviceId] = { ...state.quizStats };
+      }
+      lastObservedQuizStats = { ...state.quizStats };
 
       // Ensure every word has progress entry
       state.words.forEach(w => {
@@ -986,15 +1020,189 @@
 
     function saveState() {
       try {
+        // 將本次新增的測驗次數歸到本裝置，避免多裝置同步時重複加總。
+        const deltaTotal = Math.max(0, (state.quizStats.total || 0) - (lastObservedQuizStats.total || 0));
+        const deltaCorrect = Math.max(0, (state.quizStats.correct || 0) - (lastObservedQuizStats.correct || 0));
+        const deviceId = getSharedDeviceId();
+        const ownStats = state.quizStatsByDevice[deviceId] || { total: 0, correct: 0 };
+        state.quizStatsByDevice[deviceId] = {
+          total: ownStats.total + deltaTotal,
+          correct: ownStats.correct + deltaCorrect
+        };
+        lastObservedQuizStats = { ...state.quizStats };
+
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           words: state.words,
           progress: state.progress,
           quizStats: state.quizStats,
+          quizStatsByDevice: state.quizStatsByDevice,
           sheetId: state.sheetId,
           lastSyncedAt: state.lastSyncedAt
         }));
       } catch (e) {
         // Ignore storage quota or sandbox restrictions
+      }
+      if (sharedCloudReady) scheduleSharedCloudSync();
+    }
+
+    function getSharedDeviceId() {
+      try {
+        let id = localStorage.getItem(SHARED_DEVICE_ID_KEY);
+        if (!id) {
+          id = (window.crypto && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : 'device-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+          localStorage.setItem(SHARED_DEVICE_ID_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return 'session-' + Math.random().toString(36).slice(2);
+      }
+    }
+
+    function getSharedCloudBaseUrl() {
+      try {
+        return (localStorage.getItem(SHARED_CLOUD_URL_KEY) || '').trim().replace(/\\/+$/, '');
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function setSharedCloudStatus(message, busy = false) {
+      const el = document.getElementById('shared-cloud-status');
+      if (el) {
+        el.textContent = message;
+        el.className = busy ? 'text-xs text-blue-700' : 'text-xs text-muted';
+      }
+    }
+
+    function scheduleSharedCloudSync() {
+      if (!sharedCloudReady || !getSharedCloudBaseUrl()) return;
+      clearTimeout(sharedCloudTimer);
+      sharedCloudTimer = setTimeout(() => syncSharedCloud(false), 900);
+    }
+
+    function mergeSharedProgress(target, incoming) {
+      const rank = { due: 0, learning: 1, mastered: 2 };
+      Object.entries(incoming || {}).forEach(([id, item]) => {
+        if (!item || typeof item !== 'object') return;
+        const current = target[id] || { status: 'due', nextReview: new Date().toISOString(), reviews: 0 };
+        const currentTime = Date.parse(current.nextReview || '') || 0;
+        const incomingTime = Date.parse(item.nextReview || '') || 0;
+        target[id] = {
+          status: (rank[item.status] ?? 0) > (rank[current.status] ?? 0) ? item.status : current.status,
+          nextReview: incomingTime > currentTime ? item.nextReview : current.nextReview,
+          reviews: Math.max(Number(current.reviews) || 0, Number(item.reviews) || 0)
+        };
+      });
+      return target;
+    }
+
+    function mergeSharedWords(target, incoming) {
+      const byId = new Map((target || []).map(word => [word.id, word]));
+      (incoming || []).forEach(word => {
+        if (word && word.id) byId.set(word.id, { ...(byId.get(word.id) || {}), ...word });
+      });
+      return Array.from(byId.values());
+    }
+
+    function recalculateQuizStats() {
+      const totals = Object.values(state.quizStatsByDevice || {}).reduce((sum, item) => ({
+        total: sum.total + (Number(item.total) || 0),
+        correct: sum.correct + (Number(item.correct) || 0)
+      }), { total: 0, correct: 0 });
+      state.quizStats = totals;
+      lastObservedQuizStats = { ...totals };
+    }
+
+    async function syncSharedCloud(manual = false) {
+      const baseUrl = getSharedCloudBaseUrl();
+      if (!baseUrl) {
+        setSharedCloudStatus('尚未設定共用雲端');
+        if (manual) showToast('請先設定 Firebase Realtime Database 網址');
+        return;
+      }
+      if (sharedCloudBusy) {
+        sharedCloudAgain = true;
+        return;
+      }
+
+      sharedCloudBusy = true;
+      setSharedCloudStatus('同步中…', true);
+      try {
+        const rootUrl = baseUrl + '/finvocab/devices.json';
+        const response = await fetch(rootUrl, { cache: 'no-store' });
+        if (!response.ok) throw new Error('讀取失敗：HTTP ' + response.status);
+        const remoteDevices = await response.json() || {};
+
+        // 先合併其他裝置快照，再以目前裝置資料覆蓋同 ID 單字。
+        const snapshots = Object.entries(remoteDevices)
+          .filter(([, snapshot]) => snapshot && typeof snapshot === 'object')
+          .sort((a, b) => String(a[1].updatedAt || '').localeCompare(String(b[1].updatedAt || '')));
+
+        let mergedWords = [];
+        let mergedProgress = {};
+        snapshots.forEach(([, snapshot]) => {
+          mergedWords = mergeSharedWords(mergedWords, snapshot.words);
+          mergeSharedProgress(mergedProgress, snapshot.progress);
+          if (snapshot.deviceId && snapshot.quizStats) {
+            const old = state.quizStatsByDevice[snapshot.deviceId] || { total: 0, correct: 0 };
+            state.quizStatsByDevice[snapshot.deviceId] = {
+              total: Math.max(Number(old.total) || 0, Number(snapshot.quizStats.total) || 0),
+              correct: Math.max(Number(old.correct) || 0, Number(snapshot.quizStats.correct) || 0)
+            };
+          }
+        });
+
+        state.words = mergeSharedWords(mergedWords, state.words);
+        mergeSharedProgress(mergedProgress, state.progress);
+        state.progress = mergedProgress;
+
+        // 將舊本機統計與遠端各裝置統計合併，之後只上傳本裝置的計數。
+        const ownId = getSharedDeviceId();
+        if (!state.quizStatsByDevice[ownId]) {
+          state.quizStatsByDevice[ownId] = { total: 0, correct: 0 };
+        }
+        recalculateQuizStats();
+
+        const ownSnapshot = {
+          schemaVersion: 1,
+          deviceId: ownId,
+          updatedAt: new Date().toISOString(),
+          words: state.words,
+          progress: state.progress,
+          quizStats: state.quizStatsByDevice[ownId]
+        };
+        const writeResponse = await fetch(baseUrl + '/finvocab/devices/' + encodeURIComponent(ownId) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(ownSnapshot)
+        });
+        if (!writeResponse.ok) throw new Error('寫入失敗：HTTP ' + writeResponse.status);
+
+        state.lastSyncedAt = new Date().toISOString();
+        // 不觸發排程，避免同步完成後立即再次寫入。
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          words: state.words,
+          progress: state.progress,
+          quizStats: state.quizStats,
+          quizStatsByDevice: state.quizStatsByDevice,
+          sheetId: state.sheetId,
+          lastSyncedAt: state.lastSyncedAt
+        }));
+        refreshAllViews();
+        setSharedCloudStatus('已同步 ' + new Date(state.lastSyncedAt).toLocaleTimeString('zh-TW', { hour12: false }));
+        if (manual) showToast('共用學習紀錄同步完成');
+      } catch (error) {
+        console.error('Shared cloud sync failed:', error);
+        setSharedCloudStatus('同步失敗，仍保留本機資料');
+        if (manual) showToast('共用雲端同步失敗，請檢查網址與 Firebase 規則');
+      } finally {
+        sharedCloudBusy = false;
+        if (sharedCloudAgain) {
+          sharedCloudAgain = false;
+          scheduleSharedCloudSync();
+        }
       }
     }
 
@@ -1742,6 +1950,8 @@
       });
       document.getElementById('btn-open-deploy').addEventListener('click', () => {
         document.getElementById('modal-deploy').classList.remove('hidden');
+        const cloudInput = document.getElementById('input-cloud-db-url');
+        if (cloudInput) cloudInput.value = getSharedCloudBaseUrl();
       });
       document.querySelectorAll('[data-close-modal]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -2054,6 +2264,18 @@
     }
 
     // Wire sync controls
+    document.getElementById('btn-save-cloud-url').addEventListener('click', () => {
+      const input = document.getElementById('input-cloud-db-url');
+      const value = (input.value || '').trim().replace(/\\/+$/, '');
+      if (!/^https:\\/\\//i.test(value) || !/firebaseio\\.com|firebasedatabase\\.app/i.test(value)) {
+        showToast('請輸入有效的 Firebase Realtime Database HTTPS 網址');
+        return;
+      }
+      localStorage.setItem(SHARED_CLOUD_URL_KEY, value);
+      sharedCloudReady = true;
+      syncSharedCloud(true);
+    });
+    document.getElementById('btn-sync-shared-now').addEventListener('click', () => syncSharedCloud(true));
     document.getElementById('btn-sync-sheet').addEventListener('click', () => syncFromGoogleSheet(true));
     document.getElementById('btn-save-sheet-id').addEventListener('click', () => {
       const nextId = extractSheetId(document.getElementById('input-sheet-id').value);
@@ -2067,8 +2289,14 @@
     loadState();
     initEvents();
     refreshAllViews();
-    updateSyncUI('雲端同步', false);
-    syncFromGoogleSheet(false);
+    updateSyncUI('單字同步', false);
+    const cloudUrlInput = document.getElementById('input-cloud-db-url');
+    if (cloudUrlInput) cloudUrlInput.value = getSharedCloudBaseUrl();
+    setSharedCloudStatus(getSharedCloudBaseUrl() ? '等待同步…' : '尚未設定共用雲端');
+    syncFromGoogleSheet(false).finally(() => {
+      sharedCloudReady = true;
+      syncSharedCloud(false);
+    });
   </script>
 
 <script>
