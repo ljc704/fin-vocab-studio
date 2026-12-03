@@ -2271,7 +2271,7 @@
     // Wire sync controls
     document.getElementById('btn-save-cloud-url').addEventListener('click', () => {
       const input = document.getElementById('input-cloud-db-url');
-      const value = (input.value || '').trim().replace(/\\/+$/, '');
+      const value = (input.value || '').trim().replace(/\/+$/, '');
       if (!/^https:\/\//i.test(value) || !/firebaseio\.com|firebasedatabase\.app/i.test(value)) {
         showToast('請輸入有效的 Firebase Realtime Database HTTPS 網址');
         return;
