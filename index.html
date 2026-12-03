@@ -984,7 +984,7 @@
     function mergeSharedProgress(target,incoming){Object.entries(incoming||{}).forEach(([id,item])=>{if(!item||typeof item!=='object')return;const cur=target[id];if(!cur){target[id]={...item};return;}const cr=Number(cur.reviews)||0,ir=Number(item.reviews)||0,ct=Date.parse(cur.nextReview||'')||0,it=Date.parse(item.nextReview||'')||0;target[id]=ir>cr||(ir===cr&&it>ct)?{...item}:{...cur};});return target;}
     function mergeSharedWords(target,incoming){const map=new Map((target||[]).map(w=>[w.id,w]));(incoming||[]).forEach(w=>{if(w&&w.id)map.set(w.id,{...(map.get(w.id)||{}),...w});});return Array.from(map.values());}
     function recalculateQuizStats(){state.quizStats=Object.values(state.quizStatsByDevice||{}).reduce((sum,x)=>({total:sum.total+(Number(x.total)||0),correct:sum.correct+(Number(x.correct)||0)}),{total:0,correct:0});lastObservedQuizStats={...state.quizStats};}
-    function decodeGitHubContent(encoded){const bin=atob((encoded||'').replace(/\\n/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
+    function decodeGitHubContent(encoded){const bin=atob((encoded||'').replace(/\n/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
     function encodeGitHubContent(value){const bytes=new TextEncoder().encode(value);let bin='';bytes.forEach(x=>bin+=String.fromCharCode(x));return btoa(bin);}
     async function readGitHubSnapshot(){
       const url='https://api.github.com/repos/'+GITHUB_REPO+'/contents/'+GITHUB_FILE;
